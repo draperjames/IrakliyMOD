@@ -703,8 +703,19 @@ const root = document.documentElement;
 if (VIDEO_URL) { const a = document.getElementById('yt'); a.href = VIDEO_URL; a.target = '_blank'; a.rel = 'noopener'; }
 else document.getElementById('yt').setAttribute('aria-disabled', 'true');
 
+// one module per view: the address's #name picks it
+const VIEWS = ['start','tour','try','grains','wander','keys','synth','fm6','drums','bounce','capture','effects','cheats','news','install'];
+function route(){
+  const h = (location.hash || '#start').slice(1), v = VIEWS.includes(h) ? h : 'start';
+  document.querySelectorAll('.view').forEach(e => e.classList.toggle('on', e.id === v));
+  document.querySelectorAll('nav.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + v ? 'page' : 'false'));
+  const t = document.querySelector('nav.tabs a[aria-current="page"]'); if (t) t.scrollIntoView({block: 'nearest', inline: 'center'});
+  window.scrollTo(0, 0);
+}
+addEventListener('hashchange', route); route();
+
 const bits = {};
-for (const k in FRAMES) { const s = atob(FRAMES[k]); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); bits[k] = u; }
+for (const k in FRAMES) { try { const s = atob(FRAMES[k]); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); bits[k] = u; } catch (e) { console.warn('screen ' + k + ' could not be decoded'); } }
 function draw(cv, name){
   const g = cv.getContext('2d'), W = cv.width, s = W / 128, b = bits[name] || new Uint8Array(1024);
   const cs = getComputedStyle(root);
@@ -746,16 +757,7 @@ function show(i){ hi = i; draw(hero, HERO[i][0]); [...dots.children].forEach((d,
 function restart(){ if (timer) clearInterval(timer); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => show((hi + 1) % HERO.length), 3200); }
 
 show(0); restart();
-// one module per view: the address's #name picks it
-const VIEWS = ['start','tour','try','grains','wander','keys','synth','fm6','drums','bounce','capture','effects','cheats','news','install'];
-function route(){
-  const h = (location.hash || '#start').slice(1), v = VIEWS.includes(h) ? h : 'start';
-  document.querySelectorAll('.view').forEach(e => e.classList.toggle('on', e.id === v));
-  document.querySelectorAll('nav.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + v ? 'page' : 'false'));
-  const t = document.querySelector('nav.tabs a[aria-current="page"]'); if (t) t.scrollIntoView({block: 'nearest', inline: 'center'});
-  window.scrollTo(0, 0);
-}
-addEventListener('hashchange', route); route();
+
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { document.querySelectorAll('canvas[data-frame]').forEach(c => draw(c, c.dataset.frame)); show(hi); });
 </script>
 </body>
