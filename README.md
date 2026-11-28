@@ -10,7 +10,7 @@ Unofficial firmware for the Roland SP-404MKII: a sampler with its instruments al
 
 **Manual and download:** https://imd1982-hub.github.io/IrakliyMOD/
 
-**Builds:** [Releases](https://github.com/imd1982-hub/IrakliyMOD/releases)
+**Builds:** [downloads/](downloads/)
 
 ## Install
 
