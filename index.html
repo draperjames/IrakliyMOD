@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>IrakliyMOD for SP-404MKII</title>
+<meta name="description" content="Unofficial firmware for the Roland SP-404MKII: Grains, Wander, KEYS, a synth, FM6 (a DX7 emulation), FM drums, bounce in place and MIDI Capture.">
+<meta property="og:title" content="IrakliyMOD for SP-404MKII">
+<meta property="og:description" content="A sampler with its instruments already inside. Unofficial firmware for the Roland SP-404MKII.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎛️</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&family=Unbounded:wght@500;700&display=swap">
+<style>
+/* Layout: one reading column under a sticky bar; a real OLED screen (pixels from the firmware's own drawing code) leads every feature. */
+:root{
+  --bg:#eceef2; --surface:#f8f9fb; --ink:#15171c; --muted:#5a6170; --line:#d3d8e0;
+  --accent:#2446ff; --accent-ink:#ffffff; --pad:#d9dce3; --pad-edge:#b9bfca;
+  --oled:#06070a; --px:#e8efff; --pxdim:#1b2030;
+  --f-display:"Unbounded", "Golos Text", system-ui, sans-serif;
+  --f-body:"Golos Text", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono:"JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#101216; --surface:#171a20; --ink:#e6e9ef; --muted:#9aa2b2; --line:#2a303a;
+  --accent:#7f95ff; --accent-ink:#0b0d14; --pad:#232832; --pad-edge:#363d4a;
+  --oled:#030304; --px:#e8efff; --pxdim:#141823; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#101216; --surface:#171a20; --ink:#e6e9ef; --muted:#9aa2b2; --line:#2a303a;
+  --accent:#7f95ff; --accent-ink:#0b0d14; --pad:#232832; --pad-edge:#363d4a;
+  --oled:#030304; --px:#e8efff; --pxdim:#141823; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+img{max-width:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.55;margin:0;padding-bottom:env(safe-area-inset-bottom,0px)}
+a{color:var(--accent)}
+.wrap{max-width:1080px;margin:0 auto;padding-left:max(16px, env(safe-area-inset-left, 0px));padding-right:max(16px, env(safe-area-inset-right, 0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top, 0px);z-index:10;background:var(--bg)}
+header.bar{position:sticky;top:env(safe-area-inset-top, 0px);z-index:5;background:color-mix(in srgb, var(--bg) 88%, transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;align-items:center;gap:16px;padding-block:10px}
+.brand{font-family:var(--f-display);font-weight:700;font-size:15px;letter-spacing:.02em;white-space:nowrap}
+.brand small{font-family:var(--f-mono);font-weight:500;color:var(--muted);font-size:12px;margin-left:6px}
+nav.toc{display:flex;gap:4px 14px;flex-wrap:wrap;flex:1;min-width:0;font-size:14px}
+nav.toc a{color:var(--muted);text-decoration:none}
+nav.toc a:hover,nav.toc a:focus-visible{color:var(--ink)}
+@media (max-width:760px){nav.toc{display:none}}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:40px;align-items:center;padding-block:48px 40px}
+@media (max-width:860px){.hero{grid-template-columns:minmax(0,1fr);gap:28px;padding-block:32px}}
+.eyebrow{font:500 12px var(--f-mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+h1{font-family:var(--f-display);font-weight:700;font-size:clamp(34px,5.6vw,58px);line-height:1.02;margin:10px 0 16px;letter-spacing:-.01em;text-wrap:balance}
+h1 .v{display:block;font-family:var(--f-mono);font-weight:500;font-size:15px;letter-spacing:.02em;color:var(--muted);margin-top:12px}
+.lede{font-size:18px;max-width:58ch;margin:0 0 22px}
+.cta{display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;font:600 15px var(--f-body);padding:11px 18px;border-radius:10px;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--surface)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn[aria-disabled="true"]{opacity:.55;pointer-events:none}
+.note{font-size:13px;color:var(--muted);margin-top:12px;max-width:60ch}
+
+/* the device screen */
+.device{background:linear-gradient(180deg,#2b2f36,#1d2026);border-radius:18px;padding:18px 18px 14px;box-shadow:0 1px 0 #ffffff14 inset,0 18px 40px -20px #00000080;max-width:560px;width:100%;justify-self:center}
+.device .oled{display:block;width:100%;aspect-ratio:2/1;background:var(--oled);border-radius:6px;image-rendering:pixelated}
+.device .cap{display:flex;justify-content:space-between;gap:10px;margin-top:10px;font:500 12px var(--f-mono);color:#aab1c2;letter-spacing:.04em}
+.device .dots{display:flex;gap:6px;flex-wrap:wrap}
+.device .dots button{width:9px;height:9px;border-radius:50%;border:0;padding:0;background:#4a5160;cursor:pointer}
+.device .dots button[aria-current="true"]{background:#8ea0ff}
+.shot{background:#1d2026;border-radius:12px;padding:10px;max-width:420px;width:100%}
+.shot canvas{display:block;width:100%;aspect-ratio:2/1;border-radius:4px;background:var(--oled);image-rendering:pixelated}
+.shot figcaption{font:500 12px var(--f-mono);color:#aab1c2;margin-top:8px}
+
+section{padding-block:44px;border-top:1px solid var(--line)}
+h2{font-family:var(--f-display);font-weight:700;font-size:clamp(24px,3.4vw,32px);line-height:1.15;margin:0 0 8px;text-wrap:balance}
+h3{font-size:19px;margin:26px 0 8px;font-weight:700}
+.sub{color:var(--muted);max-width:66ch;margin:0 0 22px}
+p{max-width:68ch}
+.thesis{font-family:var(--f-display);font-weight:500;font-size:clamp(20px,2.6vw,26px);line-height:1.2;margin:0 0 12px;text-wrap:balance}
+.grid-main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:16px;margin-top:8px}
+.feat.big{padding:14px 16px 16px;display:flex;flex-direction:column;gap:6px}
+.feat.big h3{font-size:20px;margin:8px 0 0}
+.feat.big p{font-size:15.5px;color:var(--ink)}
+.feat canvas{display:block;width:100%;aspect-ratio:2/1;border-radius:6px;background:var(--oled);image-rendering:pixelated}
+.tile-word{aspect-ratio:2/1;border-radius:6px;background:radial-gradient(120% 90% at 50% 120%, #33408a 0%, var(--oled) 62%);display:flex;align-items:flex-end;justify-content:center;padding-bottom:14%;font:700 clamp(22px,4vw,34px) var(--f-display);letter-spacing:.32em;color:#e8efff;text-shadow:0 -6px 14px #7f95ff88, 0 -16px 28px #7f95ff44}
+.muted{color:var(--muted);font-size:13px}
+.grid-feat{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px;margin-top:8px}
+.feat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 16px 14px;min-width:0}
+.feat h3{margin:0 0 6px;font-size:17px}
+.feat p{margin:0;font-size:15px;color:var(--muted)}
+.feat .how{margin-top:10px;font-size:13px}
+.grid-feat.hl{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.hlist{margin:4px 0 0;padding-left:18px;font-size:14.5px;color:var(--muted)}
+.hlist li{margin:4px 0}
+.hlist b{color:var(--ink);font-weight:600}
+.more{font-size:14px;font-weight:600;color:var(--accent);text-decoration:none;margin-right:12px}
+.more:hover{text-decoration:underline}
+.feat.big .more{margin-top:6px}
+.mrow{display:flex;gap:14px;flex-wrap:wrap}
+.grid-feat.five{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:32px;align-items:start}
+@media (max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+ul.plain{padding-left:20px;margin:8px 0;max-width:68ch}
+ul.plain li{margin:4px 0}
+
+/* keys like the SP's buttons */
+kbd{font:700 12px var(--f-mono);letter-spacing:.04em;display:inline-block;padding:2px 7px 3px;border-radius:5px;background:var(--surface);border:1px solid var(--pad-edge);box-shadow:0 2px 0 var(--pad-edge);color:var(--ink);white-space:nowrap;vertical-align:1px}
+kbd.pad{background:var(--pad);border-radius:4px}
+.plus{color:var(--muted);font:500 12px var(--f-mono);margin:0 3px}
+
+/* shortcut sheet */
+.sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,470px),1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px 16px 10px;min-width:0}
+.card h3{margin:12px 0 4px;font-size:16px}
+.card .where{font-size:13px;color:var(--muted);margin:0 0 6px}
+dl.keys{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:0 14px;margin:0}
+dl.keys dt,dl.keys dd{padding:8px 0;border-top:1px solid var(--line);margin:0}
+dl.keys dt{white-space:normal}
+dl.keys dd{font-size:15px}
+@media (max-width:520px){dl.keys{grid-template-columns:minmax(0,1fr)} dl.keys dd{border-top:0;padding-top:0}}
+
+/* the pad layout diagram */
+.pads{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;max-width:320px;width:100%}
+.pads div{aspect-ratio:1;border-radius:8px;background:var(--pad);border:1px solid var(--pad-edge);display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 16px var(--f-mono);position:relative}
+.pads div small{position:absolute;top:5px;left:7px;font:500 10px var(--f-mono);color:var(--muted)}
+.pads div.root{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.pads div.root small{color:var(--accent-ink);opacity:.8}
+.pads-cap{font-size:13px;color:var(--muted);margin-top:8px;max-width:320px}
+
+table.pages{border-collapse:collapse;width:100%;font-size:15px}
+.tbl{overflow-x:auto;margin-top:6px}
+table.pages th,table.pages td{text-align:left;padding:7px 10px 7px 0;border-top:1px solid var(--line);vertical-align:top}
+table.pages th{font:600 12px var(--f-mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+table.pages td:first-child{font:700 13px var(--f-mono);white-space:nowrap}
+.mono{font-family:var(--f-mono);font-size:.92em}
+.dlbox{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:space-between;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin:10px 0 24px}
+.dlinfo{min-width:0;flex:1 1 320px}
+.dlname{font:700 17px var(--f-mono)}
+.dlmeta{font-size:13px;color:var(--muted);margin-top:4px}
+.hash{font:500 12px var(--f-mono);word-break:break-all}
+.dlact{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+button.btn{cursor:pointer}
+button.btn:disabled{opacity:.6;cursor:progress}
+.dlalt{font-size:13px}
+.dlstatus{font-size:13px;color:var(--muted);min-height:1.2em;max-width:34ch}
+.warn{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:12px 16px;max-width:72ch}
+footer{padding-block:36px 48px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
+footer p{max-width:80ch}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important}}
+/* one module per view */
+nav.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;min-width:0}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs a{flex:0 0 auto;padding:7px 11px;border-radius:999px;color:var(--muted);text-decoration:none;font-size:14px;white-space:nowrap}
+nav.tabs a:hover{color:var(--ink)}
+nav.tabs a[aria-current="page"]{background:var(--accent);color:var(--accent-ink)}
+.view{display:none}
+.view.on{display:block}
+.open{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 18px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:15px}
+.open b{font-weight:600;margin-right:4px}
+.mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.mod{display:block;padding:14px 14px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);text-decoration:none}
+.mod:hover{border-color:var(--accent)}
+.mod h3{margin:0 0 4px;font-size:17px}
+.mod p{margin:0 0 8px;color:var(--muted);font-size:14px}
+.mod .k{font-size:13px}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.steps li{counter-increment:s;position:relative;padding:10px 12px 10px 46px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.steps li::before{content:counter(s);position:absolute;left:12px;top:9px;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:13px;font-weight:700}
+.shots{display:grid;gap:12px}
+.next{display:flex;justify-content:space-between;gap:10px;margin-top:26px;flex-wrap:wrap}
+.next a{padding:9px 14px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:var(--ink);background:var(--surface)}
+.next a:hover{border-color:var(--accent)}
+.lead{font-size:17px;max-width:62ch}
+ul.pts{margin:0 0 14px;padding-left:18px}ul.pts li{margin:4px 0}
+.view .card{margin-top:14px}
+@media (min-width:1000px){nav.tabs{flex-wrap:wrap;overflow:visible}}
+/* 2.34 page: the workflow strip, recipes, CHOOSE PAD lights, version tags */
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;counter-reset:f}
+.fstep{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.fstep b{font-family:var(--f-display);font-size:18px;font-weight:700}
+.fstep span{font-size:14.5px;color:var(--muted)}
+.fnum{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--accent);color:var(--accent-ink)!important;font:700 14px var(--f-mono)}
+.recipes{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px}
+.recipe{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px 12px;min-width:0}
+.recipe .tag{font:500 11px var(--f-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+.recipe h3{margin:4px 0 6px;font-size:17px}
+.recipe ol{margin:0;padding-left:20px;font-size:14.5px}
+.recipe li{margin:5px 0}
+.padfig{aspect-ratio:2/1;border-radius:6px;background:var(--oled);display:flex;align-items:center;justify-content:center;gap:clamp(14px,4vw,28px);padding:12px}
+.lights{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:min(42%,150px)}
+.lights span{aspect-ratio:1;border-radius:5px;border:1px solid #3a404c;background:#15181e}
+.lights .y,.dot.y{background:#e2a51e;border-color:#e2a51e;box-shadow:0 0 10px #e2a51e55}
+.lights .r,.dot.r{background:#ef3b2f;border-color:#ef3b2f;box-shadow:0 0 12px #ef3b2f88}
+.dot.k{background:#15181e;border:1px solid #4a5160}
+.padtext{display:flex;flex-direction:column;gap:6px;color:#dfe5f3;font-size:13px;min-width:0}
+.padtext b{font:700 13px var(--f-mono);letter-spacing:.08em;color:#fff}
+.padtext span{display:flex;align-items:center;gap:7px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+.padtext kbd{font-size:11px;padding:1px 5px 2px}
+.ver{font:500 11px var(--f-mono);color:var(--muted);margin-left:6px;white-space:nowrap}
+/* 2.49: the bounce-and-continue timeline */
+.seam{aspect-ratio:2/1;border-radius:6px;background:var(--oled);padding:14px 14px 10px;display:grid;grid-template-columns:auto repeat(4,minmax(0,1fr));grid-template-rows:auto auto 1fr;gap:8px 4px;align-content:center;color:#dfe5f3;font:500 12px var(--f-mono)}
+.seam .lbl{align-self:center;padding-right:6px;color:#aab1c2;font-size:11px;letter-spacing:.06em}
+.seam i{display:block;height:26px;border-radius:4px;background:#15181e;border:1px solid #2a303a}
+.seam i.e{background:#4a5aa8;border-color:#7f95ff}
+.seam i.b{background:#4a5aa8;border-color:#ef3b2f;box-shadow:inset 0 0 0 2px #ef3b2f}
+.seam i.p{background:#e2a51e;border-color:#e2a51e}
+.seam span.c{align-self:start;font-size:11px;line-height:1.3;color:#aab1c2;text-align:center}
+.seam span.c b{color:#fff;font-weight:700}
+.newband{background:var(--surface);border-block:1px solid var(--line)}
+.grid-feat.duo{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}
+</style>
+</head>
+<body>
+
+<header class="bar"><div class="wrap">
+  <a class="brand" href="#start" style="text-decoration:none;color:inherit">IrakliyMOD<small>2.59 beta</small></a>
+  <nav class="tabs" aria-label="Modules">
+    <a href="#start">Start</a><a href="#tour">Tour</a><a href="#try">Try this</a><a href="#grains">Grains</a><a href="#wander">Wander</a><a href="#keys">KEYS</a><a href="#synth">Synth</a><a href="#fm6">FM6 · DX7</a><a href="#drums">Drums</a><a href="#bounce">Bounce &amp; Looper</a><a href="#capture">Capture</a><a href="#effects">Effects</a><a href="#cheats">Shortcuts</a><a href="#news">What’s new</a><a href="#install">Install</a>
+  </nav>
+</div></header>
+<main>
+
+<!-- ============ START ============ -->
+<div class="view" id="start">
+<div class="wrap"><div class="hero">
+  <div>
+    <div class="eyebrow">Unofficial firmware · Roland SP-404MKII</div>
+    <h1>IrakliyMOD<span class="v">version 2.59 beta · based on Roland 5.52</span></h1>
+    <p class="thesis">A sampler with its instruments already inside. Now with a DX7.</p>
+    <p class="lede">Take any sample on a pad and play it as a chromatic instrument, grind it into grains, or let three playheads wander through it. Next to them: a four-voice synth, an FM drum machine and <b>FM6</b> — a six-operator Yamaha DX7 emulation that loads DX7 banks straight from the SD card. Every engine loops and overdubs, prints its loop to a pad and carries on playing from it in time — and plays into the stock Looper.</p>
+    <div class="cta"><a class="btn primary" href="#install">Download 2.59</a><a class="btn" href="#fm6">Meet FM6</a><a class="btn" href="#tour">Take the tour</a><a class="btn" id="yt" href="#start">Video</a></div>
+    <p class="note">Every screen on this page is drawn by the firmware’s own code (run in an emulator) — not mock-ups.</p>
+  </div>
+  <figure class="device" style="margin:0"><canvas class="oled" id="hero" width="1024" height="512" aria-label="SP-404MKII screen"></canvas><div class="cap"><span id="heroCap"></span><span class="dots" id="heroDots"></span></div></figure>
+</div></div>
+
+<section><div class="wrap">
+  <div class="eyebrow">New in 2.50 – 2.59</div>
+  <h2>Cleaner, lighter, quicker under the hands</h2>
+  <p class="sub">Ten builds of work on how it sounds and plays: clicks hunted down on the device, a lighter synth and reverbs, and faster ways round the engines.</p>
+  <div class="grid-feat duo">
+    <div class="feat"><h3>Clicks hunted down</h3><p>Recording an engine into the stock Looper no longer clicks. A new note on a sounding synth voice glides to its velocity instead of jumping. FM6’s filter fades into the signal path when CUTOFF leaves the top. A voice the load guard takes fades over 5 ms.</p></div>
+    <div class="feat"><h3>A lighter synth and reverbs</h3><p>FM6 with four voices does about 12 % less work per block; Cloud about 13 % less, Shimmer 4 % — with the same sound. Grains, Wander and KEYS now sleep when silent instead of running for good once opened, which alone gave back 16–19 % of the processor on the device.</p></div>
+    <div class="feat"><h3>Shimmer GLIDE</h3><p>A fifth Shimmer page: the pitched layer drifts between its two intervals, SHIFT and SHIFT2, and back — as deep and as slowly as you set it, one pass in 2 s to 2 minutes.</p><a class="more" href="#effects">Effects →</a></div>
+    <div class="feat"><h3>Round the engines with one combination</h3><p><kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd> opens the engine you used last; pressed again it steps Grains → Wander → KEYS. <kbd>REMAIN</kbd><span class="plus">+</span><kbd>VALUE</kbd> fine-tunes the knob you touched last in every engine, and the loop records it.</p><a class="more" href="#news">All changes →</a></div>
+  </div>
+</div></section>
+
+<section class="newband"><div class="wrap">
+  <div class="eyebrow">New since 2.34</div>
+  <h2>A DX7 inside, and a loop that never has to stop</h2>
+  <p class="sub">Two changes to how the SP plays: a full FM synth with your own DX7 banks, and a workflow where a bounced loop takes over from the engine in time — so you keep playing instead of waiting.</p>
+  <div class="grid-feat duo">
+    <div class="feat big"><canvas width="512" height="256" data-frame="fm6_algo" aria-label="FM6 ALGO page: algorithm 19"></canvas>
+      <h3>FM6: a Yamaha DX7 emulation</h3>
+      <p>Six operators, all 32 DX7 algorithms, feedback, four-stage envelopes, ratio or fixed frequencies, per-operator velocity — on the same msfa core as Dexed, at 48 kHz, four voices. Every operator is drawn on the screen and edited live: changes reach a note that is already sounding. Then the synth’s filter, envelopes, LFOs, matrix and EQ on top.</p>
+      <a class="more" href="#fm6">FM6 →</a></div>
+    <div class="feat big"><canvas width="512" height="256" data-frame="fm6_files" aria-label="FM6: list of bank files on the SD card"></canvas>
+      <h3>Your DX7 banks from the SD card</h3>
+      <p>Put any 32-voice DX7 / TX7 bank (.SYX) in a folder called <span class="mono">FM6</span> on the card. Hold <kbd>SHIFT</kbd> and turn CTRL 1: the files appear by name. Let go and the bank becomes presets 33–64, next to the 32 built-in voices. It is loaded again after power-on. Three example banks come in the zip.</p>
+      <a class="more" href="#fm6">Loading banks →</a></div>
+    <div class="feat big"><div class="seam" role="img" aria-label="Timeline: the engine loop plays, BOUNCE records one cycle, after SHIFT+REC the pad takes over at the loop's start">
+        <span class="lbl">ENGINE</span><i class="e"></i><i class="b"></i><i class="e"></i><i></i>
+        <span class="lbl">PAD</span><i></i><i></i><i></i><i class="p"></i>
+        <span></span><span class="c">loop plays</span><span class="c"><b>BOUNCE</b><br>one cycle</span><span class="c"><b>SHIFT+REC</b><br>on a pad</span><span class="c">pad takes over</span></div>
+      <h3>Bounce and keep playing</h3>
+      <p>After BOUNCE, choose a pad and press <kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd> instead of <kbd>REC</kbd>. The engine’s loop plays on to its start; exactly there it is cleared and the pad starts, looped, without GATE — the music never stops. The engine is free again for the next layer.</p>
+      <a class="more" href="#bounce">How it works →</a></div>
+    <div class="feat big"><div class="tile-word">LOOPER</div>
+      <h3>Every engine into the stock Looper</h3>
+      <p>Press <kbd>MARK</kbd> in Grains, Wander, KEYS, the synth, FM6 or the drums: the SP’s own Looper opens, and the pads keep playing the engine. Layer engines in the Looper, with the synth’s scale lights and octave keys; <kbd>COPY</kbd> gives the pads back to pick where the loop is saved.</p>
+      <a class="more" href="#bounce">Looper →</a></div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="eyebrow">Six instruments, one workflow</div>
+  <h2>Play it. Loop it. Print it to a pad.</h2>
+  <p class="sub">Every engine works the same way, so once you know one you know them all.</p>
+  <div class="flow">
+    <div class="fstep"><span class="fnum">1</span><b>Open</b><span>an engine — <kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd> (again: the next one), <kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 4</kbd>, <kbd>SHIFT</kbd><span class="plus">+</span><kbd>RECORD SETTING</kbd></span></div>
+    <div class="fstep"><span class="fnum">2</span><b>Loop</b><span><kbd>REC</kbd> arms, your first note starts the take, <kbd>REC</kbd> closes the loop</span></div>
+    <div class="fstep"><span class="fnum">3</span><b>Overdub</b><span><kbd>RESAMPLE</kbd> layers notes and knob moves on top</span></div>
+    <div class="fstep"><span class="fnum">4</span><b>Bounce</b><span><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd> prints one cycle; <kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd> on a pad — it takes over in time</span></div>
+    <div class="fstep"><span class="fnum">5</span><b>Layer</b><span>play the next engine — or <kbd>MARK</kbd> and play it into the stock Looper</span></div>
+  </div>
+  <div class="mods" style="margin-top:22px">
+    <a class="mod" href="#keys"><h3>KEYS</h3><p>A pad’s sample as a 10-voice instrument whose playback window you play, with a filter, two LFOs and a matrix.</p><span class="k"><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 4</kbd></span></a>
+    <a class="mod" href="#grains"><h3>Grains</h3><p>Granular clouds from any sample, with a curved envelope, filter and distortion.</p><span class="k"><kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd></span></a>
+    <a class="mod" href="#wander"><h3>Wander</h3><p>Three playheads drift through one sample and turn around at random.</p><span class="k"><kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd> again</span></a>
+    <a class="mod" href="#synth"><h3>Synth</h3><p>4 voices, wavetables, FM, 9-source matrix, EQ, chords, arpeggiator.</p><span class="k"><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RECORD SETTING</kbd></span></a>
+    <a class="mod" href="#fm6"><h3>FM6 · DX7</h3><p>Six operators, 32 algorithms, 64 presets, DX7 banks from the SD card.</p><span class="k"><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RECORD SETTING</kbd> on the synth</span></a>
+    <a class="mod" href="#drums"><h3>FM drums</h3><p>13 FM kits, an editor and a step sequencer with Euclid and automation.</p><span class="k"><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RECORD SETTING</kbd> on FM6</span></a>
+    <a class="mod" href="#capture"><h3>MIDI Capture</h3><p>Played something good without recording? Keep it anyway.</p><span class="k"><kbd>RECORD SETTING</kbd><span class="plus">+</span><kbd>MARK</kbd></span></a>
+    <a class="mod" href="#effects"><h3>FX MOD · Shimmer · Cloud</h3><p>An LFO on every effect parameter; a reverb whose tail rises in pitch, and a dark cloud reverb.</p><span class="k"><kbd>RECORD SETTING</kbd><span class="plus">+</span>effect</span></a>
+    <a class="mod" href="#bounce"><h3>Bounce &amp; Looper</h3><p>Print a loop to a pad and play on from it; play any engine into the stock Looper.</p><span class="k"><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd> · <kbd>MARK</kbd></span></a>
+    <a class="mod" href="#cheats"><h3>All shortcuts</h3><p>Every key combination on one page.</p><span class="k">cheat sheet</span></a>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <div class="eyebrow">Quick start</div>
+  <h2>Six steps to the first sound</h2>
+  <ol class="steps">
+    <li><a href="#install">Install</a>: copy <span class="mono">SP404MKII_APP1.bin</span> to the SD card, then <kbd>SHIFT</kbd><span class="plus">+</span><kbd>UTILITY</kbd> → SETTINGS → VERSION → UPDATE.</li>
+    <li>Select a pad with a sample. On the main screen press <kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 4</kbd> — <b>KEYS</b> plays it chromatically. Press <kbd>VALUE</kbd> for SCALES · CHORD · ARP.</li>
+    <li>Press <kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd> — <b>Grains</b> opens on the same sample. Turn the knobs; turn <kbd>VALUE</kbd> for more pages.</li>
+    <li>Press <kbd>REC</kbd>, play a few pads, press <kbd>REC</kbd> again — it loops. <kbd>RESAMPLE</kbd> overdubs.</li>
+    <li><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd> while it plays — one cycle goes to a pad. Pick an empty pad, press <kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd>: at the loop’s start the pad takes over and keeps playing.</li>
+    <li>No effect on Grains, Wander or KEYS? They go to the bus of their pad — a pad set to DRY gets no bus effects. <kbd>SHIFT</kbd><span class="plus">+</span><kbd>EXIT</kbd> stops everything.</li>
+  </ol>
+</div></section>
+
+<section><div class="wrap">
+  <div class="eyebrow">The idea</div>
+  <h2>Not a groovebox. A sampler with company.</h2>
+  <div class="two">
+    <div><p>There are many grooveboxes, and they do that job better than a Roland sampler could be made to. Think instead of a sampler on a desk with a granular synth, a drum machine and a synth plugged into it. Here there is nothing to plug in: those devices are inside. Their sound goes through the same effects and buses, gets bounced to pads and played like any other sample.</p></div>
+    <div class="warn"><p style="margin:0 0 8px"><b>2.59 is a beta.</b> Builds up to 2.58 have been played on the author’s device; 2.59 itself was tested in emulation only (the firmware’s own code run in an emulator).</p><p style="margin:0">Back up your projects first. Going back to the official 5.52 is one update away.</p></div>
+  </div>
+</div></section>
+</div>
+
+<!-- ============ TOUR ============ -->
+<div class="view" id="tour">
+<section><div class="wrap">
+  <div class="eyebrow">Feature tour</div>
+  <h2>The things worth knowing about</h2>
+  <p class="sub">The highlights, one screen each. Every module has its full page with all controls.</p>
+  <div class="grid-feat hl">
+    <div class="feat big"><canvas width="512" height="256" data-frame="fm6_op" aria-label="FM6 OP page: operator 3, a carrier"></canvas>
+      <h3>A DX7 you can see</h3>
+      <p>FM6 draws the algorithm with the chosen operator filled in, and its envelope as four stages. Turn RATIO, FINE and LEVEL of any of the six operators, switch it to a fixed frequency, set its velocity sensitivity — and hear it on the note you are holding. Load 32 more voices from any DX7 bank on the card.</p>
+      <a class="more" href="#fm6">FM6 →</a></div>
+    <div class="feat big"><canvas width="512" height="256" data-frame="keys_sound" aria-label="KEYS SOUND page"></canvas>
+      <h3>Play the window, not just the pitch</h3>
+      <p>In KEYS the sample’s START, END and LOOP POINT move while the notes sound. Turn START and the whole window travels through the sample, keeping its size. Loop it forward or ping-pong, flip the sounding notes with <kbd>REVERSE</kbd>, slow every voice down with SPEED.</p>
+      <a class="more" href="#keys">KEYS →</a></div>
+    <div class="feat big"><canvas width="512" height="256" data-frame="keys_mod" aria-label="KEYS MOD page"></canvas>
+      <h3>Modulate by how hard — and where — you hit</h3>
+      <p>New in 2.34: <b>VELO</b> and <b>PAD</b> are modulation sources in KEYS, the synth and Grains. Hit harder for a brighter filter; let pad 1 play the window at the start of the sample and pad 16 at its end. Next to them: two LFOs (down to one cycle a minute) and a random value per note.</p>
+      <a class="more" href="#keys">KEYS matrix →</a><a class="more" href="#synth">Synth matrix →</a></div>
+    <div class="feat big"><canvas width="512" height="256" data-frame="grains_amp" aria-label="Grains AMP page"></canvas>
+      <h3>Grains and Wander breathe</h3>
+      <p>Their own ATTACK – HOLD – RELEASE with analog-style curves: the attack charges like a capacitor (up to 7 s), the release falls away exponentially (up to 9 s). HOLD keeps the note at the top for a set time and then lets it go even while the pad is held — or holds for as long as you do (INF).</p>
+      <a class="more" href="#grains">Grains →</a></div>
+    <div class="feat big"><canvas width="512" height="256" data-frame="wander1" aria-label="Wander: three heads playing"></canvas>
+      <h3>A looper that remembers your hands</h3>
+      <p>Grains and Wander record pads, every knob as the parameter it moved, and the AMP, FILTER and FX pages. Overdub with <kbd>RESAMPLE</kbd>: a knob you turn replaces only what it passes over. The small bar in the header shows where in the loop you are — start, middle or end.</p>
+      <a class="more" href="#grains">The looper →</a></div>
+    <div class="feat big"><div class="padfig" role="img" aria-label="CHOOSE PAD: occupied pads yellow, empty pads dark, the chosen pad red">
+        <div class="lights"><span class="y"></span><span class="y"></span><span class="y"></span><span class="k"></span><span class="k"></span><span class="r"></span><span class="k"></span><span class="y"></span><span class="k"></span><span class="k"></span><span class="y"></span><span class="k"></span><span class="k"></span><span class="k"></span><span class="k"></span><span class="k"></span></div>
+        <div class="padtext"><b>CHOOSE PAD</b><span><i class="dot y"></i>holds a sample</span><span><i class="dot k"></i>empty — can be chosen</span><span><i class="dot r"></i>your choice — <kbd>REC</kbd> writes it</span><span><kbd>BANK</kbd> buttons: any bank</span></div></div>
+      <h3>Bounce in place, from every engine</h3>
+      <p><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd> while a loop plays: from its next boundary exactly one cycle goes straight into the SP’s recorder, live and in stereo — no waiting, no memory errors, no screen change. Then choose any empty pad, in any bank. <kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd> and the pad takes over from the engine at the loop’s start, so you play on without a gap.</p>
+      <a class="more" href="#bounce">How bounce works →</a></div>
+    <div class="feat big"><canvas width="512" height="256" data-frame="synth_mod" aria-label="Synth MOD page"></canvas>
+      <h3>A real synth inside the sampler</h3>
+      <p>Two oscillators with 8 wavetables, FM and ring, six filter types, two envelopes and two LFOs, an 8-slot matrix with nine sources, a 3-band EQ, unison, 72 presets. Scales, chords with strum, an arpeggiator — and a free-time LOOP recorder whose state shows at the top: ▶ playing, ● recording.</p>
+      <a class="more" href="#synth">Synth →</a></div>
+    <div class="feat big"><canvas width="512" height="256" data-frame="fm_fm" aria-label="FM drum editor"></canvas>
+      <h3>FM drums with a sequencer that grooves</h3>
+      <p>13 FM kits (three operators, six algorithms, noise, filter, glitch) and a step sequencer: up to 8 tracks, each with its own length, Euclidean rhythms, probability, nudge and knob automation recorded on the steps. Random drum or random kit with one combination.</p>
+      <a class="more" href="#drums">Drums →</a></div>
+    <div class="feat big"><div class="tile-word">CAPTURE</div>
+      <h3>Never lose the good take</h3>
+      <p>The sampler keeps listening. MIDI Capture turns the last bars you played on the pads into an ordinary SP-404 pattern — after the fact, with no REC pressed beforehand.</p>
+      <a class="more" href="#capture">MIDI Capture →</a></div>
+  </div>
+</div></section>
+</div>
+
+<!-- ============ TRY THIS ============ -->
+<div class="view" id="try">
+<section><div class="wrap">
+  <div class="eyebrow">Recipes</div>
+  <h2>Try this</h2>
+  <p class="sub">Short routes to sounds you would not expect from a sampler. Start each one from a pad that holds a sample.</p>
+  <div class="recipes">
+    <div class="recipe"><div class="tag">KEYS · 2 minutes</div><h3>A vocal becomes a pad</h3><ol>
+      <li><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 4</kbd> on a vocal sample.</li>
+      <li>SOUND: set LOOP POINT into a held vowel (not ONCE).</li>
+      <li><kbd>SHIFT</kbd> row: X-FADE to 30–50 % — the seam disappears.</li>
+      <li>AMP: long ATTACK and RELEASE. <kbd>VALUE</kbd> press → CHORD → 7TH.</li></ol></div>
+    <div class="recipe"><div class="tag">KEYS · matrix</div><h3>Each pad, its own slice</h3><ol>
+      <li>Make the window short: START and END close together.</li>
+      <li>MOD page, slot 1: <b>PAD</b> → START, AMOUNT +100 %.</li>
+      <li>Pad 1 plays the beginning of the sample, pad 16 the end — at the scale’s pitches.</li>
+      <li>Slot 2: <b>VELO</b> → CUTOFF for brighter hard hits.</li></ol></div>
+    <div class="recipe"><div class="tag">Grains</div><h3>A swelling drone</h3><ol>
+      <li><kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd>, page 2: SIZE up, DENSITY up.</li>
+      <li>AMP (page 4): ATTACK 5–7 s, HOLD INF, RELEASE long.</li>
+      <li>FILTER: MORPH toward band-pass, a little RESO.</li>
+      <li>Hold a pad, then press <kbd>HOLD</kbd>; let it bloom.</li></ol></div>
+    <div class="recipe"><div class="tag">Grains · modulation</div><h3>Velocity shapes the grains</h3><ol>
+      <li><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 1</kbd>: VEL (the engines start FIX).</li>
+      <li><kbd>SHIFT</kbd><span class="plus">+</span>knob on SIZE until the header reads <b>VELO</b>.</li>
+      <li><kbd>REMAIN</kbd><span class="plus">+</span>same knob: the depth.</li>
+      <li>Soft hits make short grains, hard hits long ones.</li></ol></div>
+    <div class="recipe"><div class="tag">Wander</div><h3>Three heads, one texture</h3><ol>
+      <li>In Grains: <kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd> → Wander.</li>
+      <li><kbd>VALUE</kbd> press steps through heads 1 → 2 → 3: give each its own SPEED and TURNS.</li>
+      <li>Second knob page: pan them apart, darken one with TONE.</li>
+      <li><kbd>REC</kbd>, move them by hand, <kbd>REC</kbd>: the movement loops.</li></ol></div>
+    <div class="recipe"><div class="tag">Any engine</div><h3>Resample your loop, keep going</h3><ol>
+      <li>Record a loop in Grains, KEYS, the synth or the drums.</li>
+      <li><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd>: BOUNCE, then a countdown.</li>
+      <li>CHOOSE PAD: switch banks with <kbd>BANK</kbd>, press an empty pad, <kbd>REC</kbd>.</li>
+      <li>Load the new pad into KEYS and play the loop chromatically.</li></ol></div>
+    <div class="recipe"><div class="tag">FM6 · banks</div><h3>Your favourite DX7 bank</h3><ol>
+      <li>Copy a 32-voice .SYX bank to the folder <span class="mono">FM6</span> on the SD card.</li>
+      <li>Synth → <kbd>SHIFT</kbd><span class="plus">+</span><kbd>RECORD SETTING</kbd>: FM6, page 1.</li>
+      <li>Hold <kbd>SHIFT</kbd>, turn CTRL 1 to the file, let go of <kbd>SHIFT</kbd>.</li>
+      <li>Its voices are presets 33–64 (marked CARD); CTRL 2 jumps between BANK and CARD.</li></ol></div>
+    <div class="recipe"><div class="tag">FM6 · sound design</div><h3>Make an electric piano glassier</h3><ol>
+      <li>Pick a bell or EP preset. <kbd>VALUE</kbd> → ALGO: note which operators sit on top (the modulators).</li>
+      <li>OP page: <kbd>SHIFT</kbd><span class="plus">+</span>CTRL 1 picks a modulator; CTRL 1 RATIO to 3.00 or 7.00.</li>
+      <li>ENV page: shorten its decay for a bright attack that fades into a sine.</li>
+      <li>Hold a chord while you turn — edits reach the sounding notes.</li></ol></div>
+    <div class="recipe"><div class="tag">Any engine · no stopping</div><h3>Bounce, then play the next layer</h3><ol>
+      <li>Loop a chord progression in FM6.</li>
+      <li><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd>, choose an empty pad, <kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd>.</li>
+      <li>At the loop’s start the pad takes over; FM6’s loop is cleared.</li>
+      <li>Record a lead over it with <kbd>REC</kbd> — then bounce that too.</li></ol></div>
+    <div class="recipe"><div class="tag">Stock Looper</div><h3>Layer engines in the Looper</h3><ol>
+      <li>In the synth, press <kbd>MARK</kbd>: the stock Looper opens, the pads still play the synth.</li>
+      <li>Record a bass line in the Looper; <kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 13</kbd> / <kbd class="pad">16</kbd> change the octave.</li>
+      <li>Leave, open Grains, <kbd>MARK</kbd> again and overdub a texture.</li>
+      <li><kbd>COPY</kbd>: the pads are the SP’s again — choose where to save the loop.</li></ol></div>
+    <div class="recipe"><div class="tag">Drums</div><h3>A polymetric groove in a minute</h3><ol>
+      <li>FM drums → <kbd>PATTERN EDIT</kbd> → <kbd>REC</kbd> and play kick and hats.</li>
+      <li>LIVE: CTRL 1 · 2 · 3 = HITS · ROTATE · LENGTH of the last drum — give the hats 12 steps over a 16-step pattern.</li>
+      <li><kbd>SHIFT</kbd><span class="plus">+</span>CTRL 2: probability for life.</li>
+      <li>Back on the kits screen, <kbd>RESAMPLE</kbd> and turn a knob: automation on the steps.</li></ol></div>
+    <div class="recipe"><div class="tag">Synth</div><h3>Chords that strum</h3><ol>
+      <li>Synth, <kbd>VALUE</kbd> press → SCALES: pick a scale and root.</li>
+      <li>CHORD: TYPE, INV, OPEN voicing; <kbd>SHIFT</kbd><span class="plus">+</span>CTRL 1 = STRUM up to 170 ms.</li>
+      <li>MOD: <b>VELO</b> → AMP so soft hits whisper.</li>
+      <li><kbd>REC</kbd>: loop your progression; <kbd>RESAMPLE</kbd> to overdub.</li></ol></div>
+    <div class="recipe"><div class="tag">Effects</div><h3>Everything moves</h3><ol>
+      <li>Hold <kbd>RECORD SETTING</kbd> and press an effect button: FX MOD.</li>
+      <li>Give two parameters slow SIN and RND LFOs.</li>
+      <li><kbd>REC</kbd> and ride a knob — FX MOD loops your move.</li>
+      <li>Shimmer on BUS 1 (MFX page 3, <kbd class="pad">PAD 13</kbd>) for a rising tail — or Cloud (<kbd class="pad">PAD 14</kbd>) for a dark one.</li></ol></div>
+  </div>
+</div></section>
+</div>
+
+<!-- ============ GRAINS ============ -->
+<div class="view" id="grains"><section><div class="wrap">
+  <div class="eyebrow">Granular engine</div><h2>Grains</h2><p class="lead">Takes the marked region of any pad and plays it as a cloud of short grains (10–640 ms): textures, pads, drones, smears.</p>
+  <div class="open"><b>Open:</b> <kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd> from any page (it opens the engine used last; pressed again on an engine’s screen it steps Grains → Wander → KEYS)</div>
+  <div class="two"><div><ul class="pts">
+ <li>The 16 pads are 16 equal parts of the sample; the pad lights flow with the playhead.</li>
+ <li>Nine sound parameters on three pages, each with its own modulation: RND, SQR, SIN, SAW+, SAW−, and since 2.34 <b>VELO</b> and <b>PAD</b>.</li>
+ <li>Its own envelope with curves (page 4), then the same filter and distortion as KEYS — before the bus effects, so Shimmer gets the shaped sound.</li>
+ <li>A looper that records pads and every parameter, overdubs, keeps playing under an effect’s screen, and bounces to a pad.</li></ul>
+ <div class="tbl"><table class="pages"><tbody>
+ <tr><td>1</td><td>POS · MOTION · REVERSE</td></tr><tr><td>2</td><td>SPREAD · DENSITY · SIZE</td></tr><tr><td>3</td><td>SHAPE · PITCH SPR · STEREO</td></tr>
+ <tr><td>4 AMP</td><td>ATTACK (to 7.1 s) · HOLD (to 9.9 s, or INF = while held) · RELEASE (to 9.1 s). Curves: the attack rises like a charging capacitor, the release falls exponentially to −60 dB</td></tr>
+ <tr><td>5 FILTER</td><td>CUTOFF · RESO · MORPH (LP 24 → band-pass → HP 24) · <kbd>SHIFT</kbd>: DRIVE</td></tr><tr><td>6 FX</td><td>DRIVE · CRUSH · VINYL · <kbd>SHIFT</kbd>: TONE · ISOLAT · MIX</td></tr></tbody></table></div>
+ <div class="card"><h3>Keys</h3><dl class="keys"><dt><kbd>VALUE</kbd> turn</dt><dd>pages 1–6</dd><dt><kbd>VALUE</kbd> press</dt><dd>from AMP / FILTER / FX back to the engine’s page</dd><dt><kbd class="pad">PAD 1–16</kbd></dt><dd>play from that part of the sample; a new press is a new note (attack, hold, release)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 1</kbd></dt><dd>velocity FIX / VEL (starts FIX — VELO modulation needs VEL)</dd><dt><kbd>REMAIN</kbd><span class="plus">+</span>knob</dt><dd>modulation depth of that parameter</dd><dt><kbd>ROLL</kbd><span class="plus">+</span>knob</dt><dd>modulation rate (synced / free)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span>knob</dt><dd>modulation source: RND · SQR · SIN · SAW+ · SAW− · VELO · PAD (the header shows e.g. “50% VELO”)</dd><dt><kbd>HOLD</kbd></dt><dd>keep the sound after the pad is released</dd><dt><kbd>REMAIN</kbd><span class="plus">+</span><kbd>VALUE</kbd></dt><dd>fine-tune the knob touched last (CTRL 1 if none) — steps of 1, faster when turned fast; recorded by the loop</dd><dt>bus</dt><dd>the engine goes to the bus of its pad (effects act on BUS 1 / 2)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd></dt><dd>next engine: Wander, then KEYS</dd><dt><kbd>MARK</kbd><span class="plus">+</span><kbd class="pad">PAD</kbd></dt><dd>load another sample (pads with samples light while MARK is held)</dd><dt><kbd>MARK</kbd> tap</dt><dd>stock Looper / Skip Back, and back here</dd></dl></div>
+ <div class="card"><h3>Looper</h3><dl class="keys"><dt><kbd>REC</kbd></dt><dd>arm → your first action records → <kbd>REC</kbd> loops → <kbd>REC</kbd> stop / start (the loop is kept)</dd><dt><kbd>RESAMPLE</kbd></dt><dd>while it plays: overdub (DUB) — pads, knobs, AMP / FILTER / FX; a turned knob replaces only the stretch it passes over</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd></dt><dd>BOUNCE one cycle to a pad (nothing playing: FIRST PLAY)</dd><dt><kbd>DEL</kbd> <kbd>DEL</kbd></dt><dd>erase the loop</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>EXIT</kbd></dt><dd>stop everything, the loop too (it is kept)</dd><dt>pages 4–6</dt><dd>PLAY / STOP / DUB and a bar showing where the loop is</dd></dl></div>
+ </div><div><div class="shots"><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="grains1"></canvas><figcaption>GRAINS · the sample, the grains’ spread, the playhead</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="grains_amp"></canvas><figcaption>AMP · page 4: curves as the sound has them</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="grains_amp_hold"></canvas><figcaption>AMP · a set HOLD: the note releases on its own</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="grains_filter"></canvas><figcaption>FILTER · page 5: the curve as it sounds</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="grains_fx"></canvas><figcaption>FX · a sine through the chain as it sounds</figcaption></figure></div></div></div>
+  <div class="next"><a href="#try">← Try this</a><a href="#wander">Wander →</a></div>
+</div></section></div>
+
+<!-- ============ WANDER ============ -->
+<div class="view" id="wander"><section><div class="wrap">
+  <div class="eyebrow">Three playheads</div><h2>Wander</h2><p class="lead">Three heads wander through one sample at their own speeds, now and then turning around at random — a living texture from a single sound.</p>
+  <div class="open"><b>Open:</b> <kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd> on Grains’ screen — it steps Grains → Wander → KEYS (from elsewhere it opens the engine used last)</div>
+  <div class="two"><div><ul class="pts"><li>Each head has its own POS, SPEED (25–390 %) and TURNS (how often it turns around; OFF = a plain loop), and its own VOLUME, PAN and TONE.</li>
+ <li>Velocity sets each head’s level; the pad sets where it starts.</li>
+ <li>AMP (page 3) with the same curves as Grains — each head runs its own envelope and HOLD.</li>
+ <li>FILTER and FX pages, the same looper, overdub and bounce as Grains.</li></ul>
+ <div class="card"><h3>Keys</h3><dl class="keys"><dt><kbd>VALUE</kbd> press</dt><dd>next head 1 → 2 → 3</dd><dt><kbd>VALUE</kbd> turn</dt><dd>POS · SPEED · TURNS ⇄ VOLUME · PAN · TONE, then AMP · FILTER · FX</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 1</kbd></dt><dd>velocity FIX / VEL (starts FIX)</dd><dt><kbd>REVERSE</kbd></dt><dd>turn that head around</dd><dt><kbd>HOLD</kbd></dt><dd>keep the heads playing</dd><dt><kbd class="pad">PAD 1–16</kbd></dt><dd>start the head from that part of the sample</dd><dt><kbd>REMAIN</kbd><span class="plus">+</span><kbd>VALUE</kbd></dt><dd>fine-tune the knob touched last (CTRL 1 if none); recorded by the loop</dd><dt>bus</dt><dd>the bus of the engine’s pad</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd></dt><dd>next engine: KEYS, then Grains</dd><dt><kbd>MARK</kbd><span class="plus">+</span><kbd class="pad">PAD</kbd></dt><dd>load another sample</dd><dt><kbd>REC</kbd> · <kbd>RESAMPLE</kbd> · <kbd>DEL</kbd> <kbd>DEL</kbd></dt><dd>looper · overdub · erase, as in Grains</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd></dt><dd>bounce the loop to a pad</dd></dl></div></div><div><div class="shots"><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="wander1"></canvas><figcaption>WANDER · three heads playing</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="wander2"></canvas><figcaption>WANDER · head 2 chosen</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="wander_amp"></canvas><figcaption>AMP · page 3 of Wander</figcaption></figure></div></div></div>
+  <div class="next"><a href="#grains">← Grains</a><a href="#keys">KEYS →</a></div>
+</div></section></div>
+
+<!-- ============ KEYS ============ -->
+<div class="view" id="keys"><section><div class="wrap">
+  <div class="eyebrow">Chromatic sampler</div><h2>KEYS</h2><p class="lead">A pad’s sample becomes an instrument: 10 voices at any pitch, a playback window you play, a morphing filter, two LFOs and a 4-slot modulation matrix, drive, bit-crush and vinyl noise, scales over two octaves, chords, an arpeggiator and a looper that records the knobs too. It replaces the stock chromatic mode.</p>
+  <div class="open"><b>Open:</b> <kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 4</kbd> on the main screen (the selected pad’s marked region is loaded)</div>
+  <div class="two"><div><div class="tbl"><table class="pages"><tbody>
+  <tr><td>1 SOUND</td><td>START · LOOP POINT (ONCE = no loop) · END · <kbd>SHIFT</kbd>: REVERSE · X-FADE · MODE (LOOP / PING). START moves the whole window; all three points move the sounding notes</td></tr>
+ <tr><td>2 AMP</td><td>ATTACK · RELEASE · SPEED (slows every voice, to 25 %) · <kbd>SHIFT</kbd>: PAN (random per note) · VOLUME</td></tr>
+ <tr><td>3 FILTER</td><td>CUTOFF · RESO · MORPH (LP 24 → band-pass → HP 24) · <kbd>SHIFT</kbd>: KEYTRK · DRIVE. It glides instead of jumping — no clicks from fast moves or square LFOs</td></tr>
+ <tr><td>4 FX</td><td>DRIVE · CRUSH · VINYL · <kbd>SHIFT</kbd>: TONE · ISOLAT (cuts the mids) · MIX</td></tr>
+ <tr><td>5 · 6 LFO</td><td>RATE (1 cycle a minute – 30 Hz) · WAVE (SIN, TRI, SAW, SQR, S&amp;H, SMTH) · FADE · <kbd>SHIFT</kbd>: SYNC (16 bars – 1/32) · POLAR (BI / UNI)</td></tr>
+ <tr><td>7 MOD</td><td>SOURCE · DEST · AMOUNT · <kbd>SHIFT</kbd>: SLOT (1–4). Sources: LFO 1, LFO 2, RANDOM (per note), VELO, PAD. Destinations: START, END, LOOP P, CUTOFF, RESO, MORPH, VOLUME, PAN, SPEED, PITCH, DRIVE, CRUSH, VINYL, chord and arpeggio settings, REVERSE, ATTACK, RELEASE</td></tr>
+ <tr><td>TOOL 1 SCALES</td><td>SCALE · ROOT — two octaves of the scale on the pads</td></tr>
+ <tr><td>TOOL 2 CHORD</td><td>TRIAD · 7TH · SUS2 · SUS4 · POWER · OCTAVE · INV · STRUM (0–120 ms)</td></tr>
+ <tr><td>TOOL 3 ARP</td><td>UP · DOWN · UP&amp;DN · RAND · ORDER · RATE · GATE · HOLD</td></tr></tbody></table></div>
+ <div class="card"><h3>Good to know</h3><dl class="keys">
+ <dt>VELO</dt><dd>+ AMOUNT: the hardest note gets the knob’s value, softer notes go below it — the knob keeps its full range</dd>
+ <dt>PAD</dt><dd>pad 1 gets the knob’s value; the others step up (+) or down (−), pad 16 by the whole AMOUNT</dd>
+ <dt>X-FADE</dt><dd>smooths the loop’s seam — only while LOOP POINT is set (the screen says NO LOOP on ONCE) and in LOOP mode; from SHORT to half the loop, equal-power</dd>
+ <dt>MOD slots</dt><dd>choosing a slot changes nothing; an empty slot shows --- until you turn a knob for real</dd>
+ <dt>Pick-up</dt><dd>on SOUND and FILTER a knob takes over when it reaches the value (an arrow shows the way)</dd></dl></div>
+ <div class="card"><h3>Keys</h3><dl class="keys"><dt><kbd>VALUE</kbd> turn</dt><dd>pages inside the group</dd><dt><kbd>VALUE</kbd> press</dt><dd>sound pages ⇄ tools (each group remembers its page)</dd><dt><kbd class="pad">PADS</kbd></dt><dd>notes, bottom-up (13–16, 9–12, 5–8, 1–4)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 13</kbd> / <kbd class="pad">PAD 16</kbd></dt><dd>octave down / up (±3)</dd><dt><kbd>REVERSE</kbd></dt><dd>reverse on / off — the sounding notes turn round where they are; lit while on</dd><dt><kbd>HOLD</kbd></dt><dd>sustain (with ARP on: holds the arpeggio)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 1</kbd></dt><dd>VEL / FIX</dd><dt>MIDI keyboard</dt><dd>channels 1–15 play KEYS (note 60 = the sample as it is) and are recorded into the loop</dd><dt><kbd>REC</kbd></dt><dd>looper: wait → the first note records → <kbd>REC</kbd> loops → stop / start. Knob moves and REVERSE are recorded and glide between their points</dd><dt><kbd>RESAMPLE</kbd></dt><dd>overdub (notes and knobs)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd></dt><dd>bounce the loop to a pad</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>DEL</kbd> · <kbd>DEL</kbd> <kbd>DEL</kbd></dt><dd>undo a layer · erase the loop</dd><dt><kbd>MARK</kbd><span class="plus">+</span><kbd class="pad">PAD</kbd></dt><dd>load another sample</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>EXIT</kbd></dt><dd>silence KEYS and its loop (from any screen)</dd><dt><kbd>EXIT</kbd></dt><dd>leave KEYS (a held arpeggio and the loop play on)</dd></dl></div></div><div><div class="shots"><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="keys_sound"></canvas><figcaption>SOUND · waveform, START / LOOP POINT / END, playheads</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="keys_xfade"></canvas><figcaption>SOUND + SHIFT · REVERSE, X-FADE, MODE</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="keys_amp"></canvas><figcaption>AMP · ATTACK, RELEASE, SPEED</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="keys_mod"></canvas><figcaption>MOD · PAD and VELO in two slots</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="keys_filter"></canvas><figcaption>FILTER · the curve follows the modulation</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="keys_lfo"></canvas><figcaption>LFO 1 · a slow rate shown as the time of one cycle</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="keys_scales"></canvas><figcaption>SCALES · scale degrees on the pads</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="keys_fx"></canvas><figcaption>FX · drive, crush, vinyl</figcaption></figure></div></div></div>
+  <div class="next"><a href="#wander">← Wander</a><a href="#synth">Synth →</a></div>
+</div></section></div>
+
+<!-- ============ SYNTH ============ -->
+<div class="view" id="synth"><section><div class="wrap">
+  <div class="eyebrow">Four-voice synth</div><h2>Synth</h2><p class="lead">Two oscillators (5 shapes, 8 wavetables), FM and ring, six filter types, two envelopes, two LFOs, an 8-slot modulation matrix with nine sources, a 3-band EQ, unison and 72 presets. Plus scales, chords with strum, an arpeggiator and LOOP — a free-time MIDI looper.</p>
+  <div class="open"><b>Open:</b> <kbd>SHIFT</kbd><span class="plus">+</span><kbd>RECORD SETTING</kbd></div>
+  <div class="two"><div><div class="tbl"><table class="pages"><tbody>
+ <tr><td>1 OSC 1</td><td>WAVE · SHAPE · OCTAVE</td></tr><tr><td>2 OSC 2</td><td>WAVE · SHAPE / POS · PITCH · <kbd>SHIFT</kbd>: DETUNE</td></tr>
+ <tr><td>3 MIX</td><td>OSC 1 · OSC 2 · NOISE · <kbd>SHIFT</kbd>: FM · RING</td></tr><tr><td>4 FILTER</td><td>CUTOFF · RESO · TYPE · <kbd>SHIFT</kbd>: DRIVE</td></tr>
+ <tr><td>5 F.ENV · 6 AMP</td><td>the envelopes</td></tr><tr><td>7 · 8 LFO</td><td>RATE · WAVE (SIN, TRI, SQR, SAW, RND, S&amp;H; each also free-running) · FADE</td></tr>
+ <tr><td>9 MOD</td><td>SOURCE · DEST · AMOUNT (8 slots). Sources: LFO1, LFO2, F.ENV, A.ENV, NOTE, RAND, VELO, PAD</td></tr>
+ <tr><td>10 EQ</td><td>LOW · MID · HIGH · <kbd>SHIFT</kbd>: their frequencies</td></tr><tr><td>11 VOICE</td><td>GLIDE · KEYTRK · LEVEL · <kbd>SHIFT</kbd>: POLY / UNISON · SPREAD</td></tr>
+ <tr><td>12 PRESET</td><td>preset · group · <kbd>SHIFT</kbd><span class="plus">+</span><kbd>VALUE</kbd> saves</td></tr></tbody></table></div>
+ <p class="muted" style="margin:8px 0 0">Your presets from before 2.34 load with their modulation sources as they were. A preset file saved by 2.34 is read wrongly by older versions — keep a copy if you go back.</p>
+ <div class="card"><h3>Keys</h3><dl class="keys"><dt><kbd>VALUE</kbd> turn</dt><dd>pages 1–12</dd><dt><kbd>VALUE</kbd> press</dt><dd>tools: SCALES · ARP · CHORD (press again to go back)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>VALUE</kbd></dt><dd>back to OSC 1 (on PRESET: save) · <kbd>SHIFT</kbd> + <kbd>VALUE</kbd> turn on MOD: the slot</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span>CTRL 1 on CHORD</dt><dd>STRUM 0–170 ms</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 13</kbd> / <kbd class="pad">PAD 16</kbd></dt><dd>octave down / up</dd><dt><kbd>HOLD</kbd></dt><dd>latch notes / the arpeggiator</dd><dt>MIDI keyboard</dt><dd>any channel while the synth page is open</dd><dt><kbd>REC</kbd></dt><dd>LOOP: arms, the first note records, <kbd>REC</kbd> loops; it keeps playing on other screens</dd><dt><kbd>RESAMPLE</kbd> · <kbd>SHIFT</kbd><span class="plus">+</span><kbd>DEL</kbd></dt><dd>overdub · undo a layer</dd><dt><kbd>DEL</kbd> <kbd>DEL</kbd></dt><dd>within 2 s on the synth screen: erase the loop (DEL AGAIN → CLEARED)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd></dt><dd>bounce the loop to a pad; <kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd> on the pad to play on from it</dd><dt><kbd>MARK</kbd></dt><dd>stock Looper with the pads still playing the synth (scale lights, <kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 1</kbd> / <kbd class="pad">13</kbd> / <kbd class="pad">16</kbd>)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 9</kbd></dt><dd>metronome</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RECORD SETTING</kbd></dt><dd>ANALOG → FM6 → FM drums → ANALOG (the loop stops: they share one voice engine)</dd></dl></div>
+ <p class="muted" style="margin:8px 0 0">Since 2.45 the filter DRIVE is 0 in every factory preset (turn it back up with <kbd>SHIFT</kbd><span class="plus">+</span>CTRL 2 on FILTER), and <kbd>HOLD</kbd> is no longer recorded into the loop.</p></div><div><div class="shots"><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="synth_mod"></canvas><figcaption>MOD · VELO and PAD as sources</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="synth_loop"></canvas><figcaption>Status line · ▶ the loop plays</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="synth_dub"></canvas><figcaption>Status line · ● recording / overdub</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="synth_osc1"></canvas><figcaption>OSC 1</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="synth_filter"></canvas><figcaption>FILTER</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="synth_eq"></canvas><figcaption>EQ · page 10</figcaption></figure></div></div></div>
+  <div class="next"><a href="#keys">← KEYS</a><a href="#fm6">FM6 →</a></div>
+</div></section></div>
+
+<!-- ============ FM6 ============ -->
+<div class="view" id="fm6"><section><div class="wrap">
+  <div class="eyebrow">Six-operator FM · new in 2.35–2.49</div><h2>FM6: a Yamaha DX7 inside the SP</h2><p class="lead">A DX7-style FM synth on the msfa core — the same one Dexed uses — running at 48 kHz with four voices. All 32 algorithms, six operators with ratio or fixed frequency, four-stage envelopes, keyboard rate scaling and velocity sensitivity. 32 voices are built in; 32 more come from any DX7 bank file you put on the SD card. On top sit the synth’s filter, envelopes, LFOs, matrix, EQ, scales, chords, arpeggiator and LOOP.</p>
+  <div class="open"><b>Open:</b> <kbd>SHIFT</kbd><span class="plus">+</span><kbd>RECORD SETTING</kbd> on the synth screen (ANALOG → FM6 → FM drums)</div>
+  <div class="two"><div><div class="tbl"><table class="pages"><tbody>
+ <tr><td>1 FM6</td><td>PRESET (1–64) · GROUP (BANK / CARD) · LEVEL · <kbd>SHIFT</kbd><span class="plus">+</span>CTRL 1: the bank files on the card</td></tr>
+ <tr><td>2 ALGO</td><td>ALG 1–32 · FEEDBACK 0–7 · TONE (all modulators louder or softer, 0 = as stored). The algorithm is drawn: modulators above what they modulate, carriers on the bottom row</td></tr>
+ <tr><td>3 OP</td><td>RATIO (FIXED: 1 / 10 / 100 / 1000 Hz) · FINE · LEVEL · <kbd>SHIFT</kbd>: OP 1–6 · MODE RATIO / FIXED · DETUNE −7…+7. The chosen operator is filled in; its frequency and role (CARRIER / MODULATOR) at right</td></tr>
+ <tr><td>4 ENV</td><td>STAGE 1–4 · RATE · LEVEL of the chosen operator, the stage drawn bold · <kbd>SHIFT</kbd>: OP · VELO 0–7 · K.RATE</td></tr>
+ <tr><td>5–12</td><td>FILTER · F.ENV · AMP · LFO 1 · LFO 2 · MOD · EQ · VOICE — the synth’s pages, acting on FM6</td></tr></tbody></table></div>
+ <div class="card"><h3>Banks from the SD card</h3><dl class="keys">
+ <dt>the folder</dt><dd><span class="mono">FM6</span> at the root of the card; any 32-voice DX7 / TX7 bank dump (.SYX), shown by its real file name, in alphabetical order</dd>
+ <dt><kbd>SHIFT</kbd><span class="plus">+</span>CTRL 1</dt><dd>on page 1: the file list — NO BANK, then the files; the loaded one says LOADED. Nothing loads while you turn</dd>
+ <dt>let go of <kbd>SHIFT</kbd></dt><dd>the chosen file becomes presets 33–64 (marked CARD, below a dotted line); 1–32 (BANK) never change</dd>
+ <dt>after power-on</dt><dd>the last bank loads again the first time you open FM6; if the file is gone, only 1–32 remain</dd>
+ <dt>messages</dt><dd>BAD BANK — not a 32-voice bank (a single-voice dump, say); the old bank stays · FILE NOT FOUND. Checksums are not enforced, since many banks online carry a wrong one and a DX7 reads them anyway</dd>
+ <dt>in the zip</dt><dd><span class="mono">FM6/BANK01–03.SYX</span>: 70 example voices (CC0) to start with</dd></dl></div>
+ <div class="card"><h3>Keys</h3><dl class="keys"><dt><kbd>VALUE</kbd> turn · press</dt><dd>pages 1–12 · tools SCALES · CHORD · ARP</dd><dt>knobs</dt><dd>edit the voice live: a held note changes within a few milliseconds; a carrier turned to 0 falls silent and comes back</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 13</kbd> / <kbd class="pad">PAD 16</kbd></dt><dd>octave down / up</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 1</kbd></dt><dd>FIX / VEL — the SP’s own FIXED VELOCITY, shared by every engine. VEL: volume follows the hit, and each operator’s VELO adds its own response</dd><dt><kbd>HOLD</kbd></dt><dd>latch notes / the arpeggio (not recorded into the loop)</dd><dt><kbd>REC</kbd> · <kbd>RESAMPLE</kbd></dt><dd>LOOP and overdub: notes, LEVEL and the knobs of the FM6 pages (operators, envelopes, ALGO / FB) are recorded and played back</dd><dt><kbd>DEL</kbd> <kbd>DEL</kbd></dt><dd>erase the loop</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd></dt><dd>bounce the loop to a pad (<kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd>: play on from it)</dd><dt><kbd>MARK</kbd></dt><dd>stock Looper, the pads still play FM6</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RECORD SETTING</kbd></dt><dd>to the FM drums</dd></dl></div>
+ <p class="muted" style="margin:8px 0 0">Edits to a preset last until you choose another preset or switch off; FM6 presets are not saved yet. Known on the device: FIX and VEL have been reported to sound the same in FM6 — being looked into (in emulation FM6 follows the hit). In 2.49 FM6 is 30 % louder than before.</p>
+ </div><div><div class="shots">
+ <figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="fm6_list"></canvas><figcaption>FM6 · page 1: the built-in voices (BANK)</figcaption></figure>
+ <figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="fm6_algo"></canvas><figcaption>ALGO · algorithm 19, feedback 7</figcaption></figure>
+ <figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="fm6_op"></canvas><figcaption>OP · operator 3, a carrier at ×1.00</figcaption></figure>
+ <figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="fm6_env"></canvas><figcaption>ENV · four stages of operator 3</figcaption></figure>
+ <figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="fm6_files"></canvas><figcaption>SHIFT + CTRL 1 · bank files on the card</figcaption></figure>
+ <figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="fm6_card"></canvas><figcaption>BANK02.SYX loaded: presets 33–64 (CARD)</figcaption></figure>
+ </div></div></div>
+  <div class="next"><a href="#synth">← Synth</a><a href="#drums">Drums →</a></div>
+</div></section></div>
+
+<!-- ============ DRUMS ============ -->
+<div class="view" id="drums"><section><div class="wrap">
+  <div class="eyebrow">Drum machine</div><h2>FM drums and step sequencer</h2><p class="lead">13 kits of FM drums (three operators, six algorithms, pitch sweep, noise, filter, glitch) with a full editor, and a step sequencer: up to 8 tracks, each with its own length, Euclidean rhythms, probability, nudge and per-step automation. The pattern keeps playing when you go to other screens.</p>
+  <div class="open"><b>Open:</b> <kbd>SHIFT</kbd><span class="plus">+</span><kbd>RECORD SETTING</kbd> on the FM6 screen (from the synth: twice) — FM DRUM appears · <kbd>PATTERN EDIT</kbd> for the sequencer</div>
+  <div class="two"><div><div class="card"><h3>Editor (kits screen)</h3><dl class="keys"><dt><kbd>VALUE</kbd></dt><dd>pages KIT · PITCH · FM · INDEX · NOISE · FILTER · AMP · GLITCH · SYS</dd><dt>knobs</dt><dd>the drum you last played by hand</dd><dt><kbd>REMAIN</kbd><span class="plus">+</span>knob</dt><dd>that value on all 16 drums</dd><dt><kbd>REMAIN</kbd><span class="plus">+</span><kbd>VALUE</kbd></dt><dd>the knob touched last, on all 16 drums, in fine steps</dd><dt><kbd>SUB PAD</kbd></dt><dd>repeats the drum pad played last (in STEP it picks the track, as before)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>VALUE</kbd></dt><dd>random drum</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>REMAIN</kbd><span class="plus">+</span><kbd>VALUE</kbd></dt><dd>random kit</dd><dt><kbd>REC</kbd></dt><dd>play / stop the pattern</dd><dt><kbd>DEL</kbd> <kbd>DEL</kbd></dt><dd>clear the pattern</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd></dt><dd>record the drum’s sound to a pad</dd><dt><kbd>MARK</kbd></dt><dd>stock Looper, the pads still play the kit</dd><dt><kbd>RESAMPLE</kbd></dt><dd>pattern playing: OVERDUB — the values you turn are recorded on the steps; RESAMPLE stays lit</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd></dt><dd>bounce the pattern to a pad</dd></dl></div><div class="card"><h3>Sequencer</h3><dl class="keys"><dt><kbd>VALUE</kbd> press</dt><dd>LIVE ⇄ STEP</dd><dt><kbd>REC</kbd> · <kbd>RESAMPLE</kbd></dt><dd>record · overdub (lit while on)</dd><dt>CTRL 1 · 2 · 3 (LIVE)</dt><dd>Euclid: HITS · ROTATE · LENGTH of the last drum (2–32 steps, its own cycle)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span>CTRL 1 · 2 · 3</dt><dd>tempo · PROBABILITY of all tracks · NUDGE</dd><dt><kbd>SUB PAD</kbd><span class="plus">+</span><kbd class="pad">PAD</kbd></dt><dd>STEP: pick the track</dd><dt><kbd>DEL</kbd></dt><dd>clear the track</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>DEL</kbd> twice</dt><dd>clear the pattern</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>REMAIN</kbd><span class="plus">+</span><kbd>DEL</kbd></dt><dd>undo the last overdub</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 9</kbd></dt><dd>metronome</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd></dt><dd>bounce the pattern to a pad</dd></dl></div></div><div><div class="shots"><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="fm_fm"></canvas><figcaption>FM editor · FM page</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="fm_pitch"></canvas><figcaption>FM editor · PITCH</figcaption></figure><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="fm_filter"></canvas><figcaption>FM editor · FILTER</figcaption></figure></div></div></div>
+  <div class="next"><a href="#fm6">← FM6</a><a href="#bounce">Bounce &amp; Looper →</a></div>
+</div></section></div>
+
+<!-- ============ BOUNCE ============ -->
+<div class="view" id="bounce"><section><div class="wrap">
+  <div class="eyebrow">Bounce in place · the stock Looper</div><h2>Every loop becomes a sample — and the music keeps going</h2><p class="lead">One combination in every engine: <kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd>. The loop playing now is printed to a pad — exactly one cycle, cut on the loop’s boundaries. Finish with <kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd> and the pad takes over from the engine at the loop’s start, in time, so you never stop to bounce.</p>
+  <div class="two"><div>
+  <ol class="steps">
+    <li>A loop plays — in Grains, Wander, KEYS, the synth or FM6 LOOP, or the drums’ pattern. (Nothing playing: the screen says <b>FIRST PLAY</b>.)</li>
+    <li><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd>: <b>BOUNCE</b>. The SP’s own recorder starts on the screen you are on. From the loop’s next boundary one cycle goes in, live, in stereo: <b>BOUNCING 3s, 2s…</b></li>
+    <li><b>CHOOSE PAD</b>: pads with samples light yellow and are ignored, empty pads stay dark. Press an empty pad — it turns red. The <kbd>BANK</kbd> buttons show other banks (press again for the second half, A ↔ F).</li>
+    <li>Two ways to finish:<br><kbd>REC</kbd> — written to the pad; the engine’s loop plays on.<br><kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd> — written, the pads are saved, the pad is set to LOOP without GATE. The engine’s loop plays to its start; at that moment it is cleared and the pad starts — the same cycle, carrying on without a jump. The engine is empty and ready for the next layer.</li>
+  </ol>
+  <div class="card"><h3>Bounce and keep playing (<kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd>)</h3><dl class="keys"><dt>timing</dt><dd>the pad starts on the loop’s start, never sooner than 200 ms after the press (the SP prepares the pad); a stopped loop: after 200 ms</dd><dt>which loop</dt><dd>synth / FM6, KEYS, Grains, Wander: cleared. Drums: the pattern only stops — it is not erased</dd><dt>the seam</dt><dd>50 ms are recorded before and after the cycle and the last 10 ms cross-fade into what led into it, so the pad’s loop point is smooth</dd><dt>stop the pad</dt><dd>as usual on the SP — press it again or use the stock stop</dd><dt>no pad chosen</dt><dd>CHOOSE PAD, as with <kbd>REC</kbd>; <kbd>EXIT</kbd> keeps the take where it is and starts nothing</dd></dl></div>
+  <div class="card"><h3>Good to know</h3><dl class="keys"><dt>the pad</dt><dd>LOOP on, START / END exactly on the cycle, named GRAINS LOOP · WANDER LOOP · KEYS LOOP · SYNTH LOOP · DRUM LOOP</dd><dt><kbd>EXIT</kbd></dt><dd>keep the take where it was first written (the first empty pad of the current bank, else of another bank) — also after 2 minutes without a choice</dd><dt>what is recorded</dt><dd>the engine’s own sound after its envelope and volume, before the bus effects</dd><dt>while it runs</dt><dd>leave the stock REC and RESAMPLE alone outside CHOOSE PAD — the recorder is busy</dd><dt>messages</dt><dd>NO EMPTY PAD · REC BUSY · REC FAILED · REC OVERRUN · CANCELLED (the loop was stopped) · NOT MOVED</dd></dl></div>
+  </div><div>
+    <div class="feat big"><div class="seam" role="img" aria-label="Timeline: the engine loop plays, BOUNCE records one cycle, after SHIFT+REC the pad takes over at the loop's start">
+        <span class="lbl">ENGINE</span><i class="e"></i><i class="b"></i><i class="e"></i><i></i>
+        <span class="lbl">PAD</span><i></i><i></i><i></i><i class="p"></i>
+        <span></span><span class="c">loop plays</span><span class="c"><b>BOUNCE</b><br>one cycle</span><span class="c"><b>SHIFT+REC</b><br>on a pad</span><span class="c">pad takes over</span></div>
+    <p class="muted">The cycle in red is the one written to the pad; the pad (yellow) starts where the engine’s loop would have started again.</p></div>
+    <div class="feat big" style="margin-top:14px"><div class="padfig" role="img" aria-label="CHOOSE PAD lights"><div class="lights"><span class="y"></span><span class="y"></span><span class="y"></span><span class="k"></span><span class="k"></span><span class="r"></span><span class="k"></span><span class="y"></span><span class="k"></span><span class="k"></span><span class="y"></span><span class="k"></span><span class="k"></span><span class="k"></span><span class="k"></span><span class="k"></span></div><div class="padtext"><b>CHOOSE PAD</b><span><i class="dot y"></i>holds a sample</span><span><i class="dot k"></i>empty</span><span><i class="dot r"></i>chosen</span></div></div>
+    <p class="muted">The pad lights during CHOOSE PAD, in whichever bank you are viewing; the <kbd>BANK</kbd> button of that bank is lit.</p></div>
+  </div></div>
+
+  <h2 style="margin-top:40px">Play any engine into the stock Looper</h2>
+  <p class="sub">The SP’s own Looper / Skip Back records what you play on the pads. In IrakliyMOD the pads stay with the engine, so the Looper records the engines too — layer a synth line, a grain texture and an FM6 chord in one loop.</p>
+  <div class="two"><div><ol class="steps">
+    <li>In Grains, Wander, KEYS, the synth, FM6 or the drum kits, press <kbd>MARK</kbd>: the stock Looper opens on the first press.</li>
+    <li>Play: the pads play the engine on every Looper page, recording included. The engine’s own loop keeps playing too.</li>
+    <li>Synth and FM6: the pads light as on the synth screen (the scale’s colours; the note you play is white). <kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 1</kbd> FIX / VEL, <kbd class="pad">PAD 13</kbd> / <kbd class="pad">PAD 16</kbd> octave down / up; other <kbd>SHIFT</kbd> + pads are the Looper’s.</li>
+    <li><kbd>COPY</kbd> gives the pads back to the SP: they show the free pads of the bank, as in the stock firmware, to save the loop. After <kbd>VALUE</kbd>, <kbd>EXIT</kbd>, <kbd>MARK</kbd> or another <kbd>COPY</kbd> they play the engine again.</li>
+    <li>Leave the Looper and you are back in the engine.</li>
+  </ol></div><div class="card" style="margin-top:0"><h3>Bounce or Looper?</h3><dl class="keys"><dt>Bounce</dt><dd>one engine’s loop, cut exactly on its cycle, before the bus effects — then <kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd> to play on from it</dd><dt>Looper</dt><dd>everything you play, over several engines and samples, the way the SP’s Looper works; saved with <kbd>COPY</kbd></dd><dt>confirmed</dt><dd>the engines’ sound reaches the stock Looper on the device (reported by the author)</dd></dl></div></div>
+  <div class="next"><a href="#drums">← Drums</a><a href="#capture">MIDI Capture →</a></div>
+</div></section></div>
+
+<!-- ============ CAPTURE ============ -->
+<div class="view" id="capture"><section><div class="wrap">
+  <div class="eyebrow">Never lose an idea</div><h2>MIDI Capture</h2><p class="lead">The sampler keeps listening. Played something good without recording? MIDI Capture turns the last bars into a regular SP-404 pattern, after the fact.</p>
+  <div class="open"><b>Open:</b> <kbd>RECORD SETTING</kbd><span class="plus">+</span><kbd>MARK</kbd></div>
+  <div class="two"><div><div class="card"><h3>Keys</h3><dl class="keys"><dt><kbd>VALUE</kbd> turn</dt><dd>how many bars (exactly those are saved)</dd><dt><kbd>SUB PAD</kbd></dt><dd>preview</dd><dt><kbd>VALUE</kbd> · <kbd class="pad">PAD</kbd> · <kbd>VALUE</kbd></dt><dd>save: the free pattern pads light up, choose one, confirm</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span>CTRL 3</dt><dd>tempo from what you played</dd><dt><kbd>EXIT</kbd></dt><dd>cancel</dd></dl></div></div><div><div class="card"><h3>Good to know</h3><p style="margin:0">A pattern pad that is already used is refused, so nothing is overwritten. Notes past the last chosen bar are left out.</p></div></div></div>
+  <div class="next"><a href="#bounce">← Bounce</a><a href="#effects">Effects →</a></div>
+</div></section></div>
+
+<!-- ============ EFFECTS ============ -->
+<div class="view" id="effects"><section><div class="wrap">
+  <div class="eyebrow">Moving effects</div><h2>FX MOD, Shimmer and Cloud</h2><p class="lead">FX MOD gives every effect parameter its own LFO and records your knob moves as a loop. Shimmer is a large reverb whose tail rises in pitch; Cloud is its dark twin — the same reservoir without the pitch shift, a long tail and its own modulation.</p>
+  <div class="open"><b>Open:</b> <kbd>RECORD SETTING</kbd><span class="plus">+</span>effect button (FX MOD) · MFX page 3: <kbd class="pad">PAD 13</kbd> Shimmer, <kbd class="pad">PAD 14</kbd> Cloud (BUS 1)</div>
+  <div class="two"><div><div class="card"><h3>FX MOD</h3><dl class="keys"><dt><kbd>RECORD SETTING</kbd><span class="plus">+</span>effect</dt><dd>open FX MOD for that effect</dd><dt>knobs</dt><dd>each parameter’s LFO: RND, SQR, SIN, SAW+, SAW−; synced or free</dd><dt><kbd>REC</kbd></dt><dd>record your knob moves and loop them</dd><dt>after leaving</dt><dd>the modulations keep running; a switched-off effect stays silent</dd></dl></div><div class="card"><h3>Buses and the engines</h3><dl class="keys"><dt>bus</dt><dd>Grains, Wander and KEYS go to the bus of the pad their sample came from. Since 2.54 a tap on <kbd>REMAIN</kbd> on an engine’s screen no longer switches the bus</dd><dt>DRY</dt><dd>no bus effects on that sound — the usual reason “the effect does nothing”</dd><dt>effect button</dt><dd>on / off; the pads keep playing the engine under its screen, and the engine’s loop plays on</dd><dt>effect button <span class="plus">+</span><kbd class="pad">PAD</kbd></dt><dd>choose the effect</dd></dl></div><div class="card"><h3>Shimmer</h3><dl class="keys"><dt>MFX page 3, <kbd class="pad">PAD 13</kbd></dt><dd>choose it on BUS 1 — listed as ~SHIMMER (the tilde marks an effect that is not Roland’s)</dd><dt><kbd>VALUE</kbd></dt><dd>DECAY (to 60 s) · SHIMMER · MIX / MOD · TONE · SHIFT / DIFFUS · LOW CUT · HI CUT / SIZE · PREDLY · SHIFT2 / FREEZE / GLIDE · TIME</dd><dt>GLIDE <span class="ver">2.55</span></dt><dd>page 5: the pitched layer flows between SHIFT and SHIFT2 and back. GLIDE sets how far (0 = the even blend, as before), TIME one full pass from 2 s to 120 s. Needs SHIFT2 on</dd></dl></div><div class="card"><h3>Cloud <span class="ver">2.44–2.45</span></h3><dl class="keys"><dt>MFX page 3, <kbd class="pad">PAD 14</kbd></dt><dd>~CLOUD on BUS 1, next to ~SHIMMER (or <kbd>VALUE</kbd> one step on from it). Not the stock “Cloud Delay”</dd><dt><kbd>VALUE</kbd></dt><dd>DECAY 4–60 s · MIX · SIZE / MOD · DIFFUS · PREDLY / LOW CUT · HI CUT · FREEZE</dd><dt>defaults</dt><dd>DECAY 12 s, MIX 35 %, SIZE 130 %, MOD 85 %, DIFFUS 80 %, PREDLY 12 ms</dd><dt>one at a time</dt><dd>Shimmer or Cloud — they share one engine, but each keeps its own settings. Switching between them with <kbd class="pad">PAD 13</kbd> / <kbd class="pad">14</kbd> keeps MFX on</dd><dt>lighter <span class="ver">2.57</span></dt><dd>Cloud takes about 13 % less processor, Shimmer about 4 % — the sound is bit for bit the same</dd></dl></div></div><div><div class="shots"><figure class="shot" style="margin:0"><canvas width="512" height="256" data-frame="fxmod"></canvas><figcaption>FX MOD · an LFO on each parameter</figcaption></figure></div></div></div>
+  <div class="next"><a href="#capture">← MIDI Capture</a><a href="#cheats">All shortcuts →</a></div>
+</div></section></div>
+
+<!-- ============ CHEATS ============ -->
+<div class="view" id="cheats"><section><div class="wrap">
+  <div class="eyebrow">Cheat sheet</div><h2>All shortcuts</h2>
+  <p class="sub">“Knobs” are CTRL 1–3 under the display.</p>
+  <div class="sheet"><div class="card"><h3>Open</h3><dl class="keys"><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>MARK</kbd></dt><dd>the engine used last (any page); on an engine’s screen: next of Grains → Wander → KEYS</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 4</kbd></dt><dd>KEYS (main screen)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RECORD SETTING</kbd></dt><dd>synth (ANALOG); again: FM6; again: FM drums</dd><dt><kbd>PATTERN EDIT</kbd></dt><dd>drums: sequencer</dd><dt><kbd>RECORD SETTING</kbd><span class="plus">+</span><kbd>MARK</kbd></dt><dd>MIDI Capture</dd><dt><kbd>RECORD SETTING</kbd><span class="plus">+</span>effect</dt><dd>FX MOD</dd><dt>MFX page 3, <kbd class="pad">PAD 13</kbd> · <kbd class="pad">PAD 14</kbd></dt><dd>Shimmer · Cloud</dd></dl></div><div class="card"><h3>Everywhere</h3><dl class="keys"><dt><kbd>REC</kbd></dt><dd>the engine’s loop: arm · loop · stop / start</dd><dt><kbd>RESAMPLE</kbd></dt><dd>overdub while it plays</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd></dt><dd>BOUNCE the loop / pattern to a pad (CHOOSE PAD, <kbd>BANK</kbd>)</dd><dt>CHOOSE PAD: <kbd>REC</kbd> · <kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd></dt><dd>write · write and let the pad take over in time</dd><dt><kbd>DEL</kbd> <kbd>DEL</kbd></dt><dd>erase the engine’s loop (drums editor: the pattern)</dd><dt><kbd>MARK</kbd> in an engine</dt><dd>stock Looper, pads keep playing the engine · <kbd>COPY</kbd> there: pads back to the SP</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>EXIT</kbd></dt><dd>stop everything</dd><dt><kbd>REMAIN</kbd><span class="plus">+</span><kbd>VALUE</kbd></dt><dd>every engine: fine-tune the knob touched last (CTRL 1 if none)</dd><dt><kbd>SUB PAD</kbd> · <kbd>HOLD</kbd></dt><dd>belong to the engine, also in the stock Looper opened from it; KEYS, synth, drums: SUB PAD repeats the last pad</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 1</kbd></dt><dd>engines: velocity FIX / VEL</dd><dt><kbd>MARK</kbd><span class="plus">+</span><kbd class="pad">PAD</kbd></dt><dd>Grains / Wander / KEYS: load a sample</dd></dl></div><div class="card"><h3>Grains / Wander</h3><dl class="keys"><dt><kbd>VALUE</kbd> turn · press</dt><dd>Grains: pages 1–6 · Wander: knob page, AMP, FILTER, FX · next head</dd><dt><kbd>REMAIN</kbd> · <kbd>ROLL</kbd> · <kbd>SHIFT</kbd><span class="plus">+</span>knob</dt><dd>Grains modulation: depth · rate · source (incl. VELO, PAD)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>REVERSE</kbd></dt><dd>Grains ⇄ Wander</dd><dt><kbd>HOLD</kbd></dt><dd>keep the sound</dd><dt><kbd>DEL</kbd> <kbd>DEL</kbd></dt><dd>erase the loop</dd></dl></div><div class="card"><h3>KEYS</h3><dl class="keys"><dt><kbd>VALUE</kbd> turn</dt><dd>SOUND · AMP · FILTER · FX · LFO 1 · LFO 2 · MOD</dd><dt><kbd>VALUE</kbd> press</dt><dd>tools: SCALES · CHORD · ARP, and back</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span>CTRL 1 on MOD</dt><dd>slot 1–4</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 13</kbd> / <kbd class="pad">PAD 16</kbd></dt><dd>octave</dd><dt><kbd>REVERSE</kbd></dt><dd>reverse the sounding notes</dd><dt><kbd>HOLD</kbd></dt><dd>sustain (with ARP: arpeggio hold)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>DEL</kbd> · <kbd>DEL</kbd> <kbd>DEL</kbd></dt><dd>undo a layer · erase the loop</dd><dt>effect <span class="plus">+</span><kbd class="pad">PAD</kbd></dt><dd>choose an effect</dd><dt><kbd>EXIT</kbd></dt><dd>leave</dd></dl></div><div class="card"><h3>Synth</h3><dl class="keys"><dt><kbd>VALUE</kbd> turn · press</dt><dd>pages 1–12 · tools (scales · arp · chords)</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>VALUE</kbd></dt><dd>back to OSC 1 · save (PRESET) · turned on MOD: slot 1–8</dd><dt><kbd>HOLD</kbd></dt><dd>latch</dd><dt>MIDI</dt><dd>any channel</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>DEL</kbd></dt><dd>LOOP: undo a layer</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd class="pad">PAD 9</kbd></dt><dd>metronome</dd></dl></div><div class="card"><h3>FM6</h3><dl class="keys"><dt><kbd>VALUE</kbd> turn</dt><dd>FM6 · ALGO · OP · ENV · FILTER … VOICE (12 pages)</dd><dt>page 1: CTRL 1 · 2 · 3</dt><dd>PRESET 1–64 · GROUP BANK / CARD · LEVEL</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span>CTRL 1 on page 1</dt><dd>bank files in the <span class="mono">FM6</span> folder; let go of <kbd>SHIFT</kbd> to load into 33–64</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span>CTRL 1 on OP / ENV</dt><dd>choose the operator 1–6</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span>CTRL 2 · 3 on OP</dt><dd>RATIO / FIXED · DETUNE</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span>CTRL 2 · 3 on ENV</dt><dd>VELO · K.RATE</dd></dl></div><div class="card"><h3>FM drums</h3><dl class="keys"><dt><kbd>REMAIN</kbd><span class="plus">+</span>knob</dt><dd>all drums</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span><kbd>VALUE</kbd></dt><dd>random drum (+ <kbd>REMAIN</kbd>: kit)</dd><dt><kbd>REC</kbd> · <kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd></dt><dd>play pattern · record the drum to a pad</dd><dt>CTRL 1–3 (LIVE)</dt><dd>Euclid: HITS · ROTATE · LENGTH</dd><dt><kbd>SHIFT</kbd><span class="plus">+</span>CTRL 1 · 2 · 3</dt><dd>tempo · probability · nudge</dd><dt><kbd>DEL</kbd> · <kbd>SHIFT</kbd><span class="plus">+</span><kbd>DEL</kbd> twice</dt><dd>clear track · pattern</dd></dl></div><div class="card"><h3>MIDI Capture</h3><dl class="keys"><dt><kbd>VALUE</kbd></dt><dd>bars</dd><dt><kbd>SUB PAD</kbd></dt><dd>preview</dd><dt><kbd>VALUE</kbd> · <kbd class="pad">PAD</kbd> · <kbd>VALUE</kbd></dt><dd>save</dd><dt><kbd>EXIT</kbd></dt><dd>cancel</dd></dl></div></div>
+  <div class="next"><a href="#effects">← Effects</a><a href="#news">What’s new →</a></div>
+</div></section></div>
+
+<!-- ============ NEWS ============ -->
+<div class="view" id="news"><section><div class="wrap">
+  <div class="eyebrow">Release notes · 2.50 – 2.59</div>
+  <h2>What’s new since 2.49</h2>
+  <div class="grid-feat">
+    <div class="feat"><h3>Engines sleep when silent <span class="ver">2.58</span></h3><p>Once opened, Grains, Wander or KEYS used to be computed for good, sounding or not — 16–19 % of the processor on the device, and clicks in everything else. Now an engine sleeps after half a second of silence and wakes in the block of the next note.</p></div>
+    <div class="feat"><h3>FM6 and synth clicks <span class="ver">2.57–2.59</span></h3><p>A new note on a voice still sounding glides to its velocity (~1 ms) instead of jumping. FM6’s filter is cross-faded into and out of the path when CUTOFF leaves the top or RESO / DRIVE leave zero. A voice the load guard takes fades over 5 ms, not 2.</p></div>
+    <div class="feat"><h3>A lighter synth <span class="ver">2.56–2.57</span></h3><p>FM6 with four voices: about 12 % fewer instructions per block (a short path per sample, the FM operators’ multiply in one instruction, no filter work when it is open). ANALOG about 5 %. The sound is bit for bit the same.</p></div>
+    <div class="feat"><h3>Lighter reverbs <span class="ver">2.57</span></h3><p>Cloud no longer computes Shimmer’s pitched layer it never uses: about 13 % less work. Shimmer about 4 % less. Both sound bit for bit as before.</p></div>
+    <div class="feat"><h3>Shimmer GLIDE <span class="ver">2.55</span></h3><p>Page 5 of Shimmer: GLIDE and TIME. The pitched layer flows between SHIFT and SHIFT2 and back, smoothly; one pass from 2 s to 120 s. GLIDE 0 is the Shimmer you know.</p></div>
+    <div class="feat"><h3>Shimmer ↔ Cloud, MFX stays on <span class="ver">2.53</span></h3><p>Choosing Shimmer or Cloud with pad 13 / 14 on MFX page 3 switches the effect on at once and no longer turns MFX off, like the stock effects.</p></div>
+    <div class="feat"><h3>A smarter load guard <span class="ver">2.56–2.57</span></h3><p>When there is no room for one more voice, a new note waits a few milliseconds for the voice it replaces to fade, instead of both sounding. The guard also listens to the device’s own count of late audio blocks and backs off by itself.</p></div>
+    <div class="feat"><h3>Looper recording without clicks <span class="ver">2.54</span></h3><p>Recording an engine into the stock Looper (or with RESAMPLE) could click under load: the recorder took its block too late. It now gets a copy made in time. SETTINGS → VERSION shows CPU, LATE and LOST counters.</p></div>
+    <div class="feat"><h3>SHIFT + MARK goes round <span class="ver">2.55</span></h3><p>From anywhere it opens the engine used last — KEYS too. On an engine’s screen it steps Grains → Wander → KEYS; <kbd>EXIT</kbd> leaves. <kbd>SHIFT</kbd><span class="plus">+</span><kbd>REVERSE</kbd> no longer switches Grains / Wander.</p></div>
+    <div class="feat"><h3>REMAIN + VALUE <span class="ver">2.54–2.55</span></h3><p>Hold <kbd>REMAIN</kbd> and turn <kbd>VALUE</kbd>: the knob touched last (CTRL 1 if none) moves in steps of 1, up to 12 when turned fast. In every engine, recorded by the loops; in the drums on all 16 drums. A tap on REMAIN no longer switches the bus on engine screens.</p></div>
+    <div class="feat"><h3>The pads follow the engine <span class="ver">2.54–2.55</span></h3><p>KEYS pads now sound in the stock Looper. SUB PAD and HOLD stay the engine’s there. On the drums SUB PAD repeats the drum played last. Going Looper → synth, the pads become the synth’s.</p></div>
+  </div>
+  <p class="muted" style="margin-top:14px">Still open: a few random clicks have been reported on the device in FM6 and, less often, in ANALOG; their cause is being looked for. The ENGINES menu tried in 2.50–2.52 is switched off — the shortcuts are those listed here.</p>
+  <h3 style="margin-top:30px">Earlier: 2.35 – 2.49</h3>
+  <div class="grid-feat">
+    <div class="feat"><h3>FM6, a DX7 emulation <span class="ver">2.35–2.44</span></h3><p>A third sound generator next to ANALOG and the drums: six operators on the msfa core, 32 algorithms, its own pages for the algorithm, operators and envelopes, live edits on sounding notes. 32 built-in voices.</p></div>
+    <div class="feat"><h3>DX7 banks from the card <span class="ver">2.39–2.41</span></h3><p>Any 32-voice .SYX bank in the <span class="mono">FM6</span> folder loads as presets 33–64 with <kbd>SHIFT</kbd><span class="plus">+</span>CTRL 1, and loads again after power-on. Three example banks in the zip.</p></div>
+    <div class="feat"><h3>Bounce and keep playing <span class="ver">2.38–2.41</span></h3><p><kbd>SHIFT</kbd><span class="plus">+</span><kbd>REC</kbd> in CHOOSE PAD: the engine’s loop is cleared at its start and the bounced pad starts there, looped, no GATE. Smooth seams: 50 ms margins and a 10 ms cross-fade.</p></div>
+    <div class="feat"><h3>Engines into the stock Looper <span class="ver">2.39–2.44</span></h3><p><kbd>MARK</kbd> from any engine opens the Looper with the pads still playing it — from the first press, on every Looper page. Synth lights and octave keys there; <kbd>COPY</kbd> to save. Engine loops keep playing off-screen.</p></div>
+    <div class="feat"><h3>Cloud reverb <span class="ver">2.44–2.45</span></h3><p>A dark, long reverb on BUS 1 next to Shimmer (MFX page 3, pad 14), with FREEZE. Shimmer’s DECAY now reaches 60 s too.</p></div>
+    <div class="feat"><h3>Velocity, one switch <span class="ver">2.37</span></h3><p>FIX / VEL is the SP’s own FIXED VELOCITY in every engine. In VEL the synth and FM6 get louder with the hit (−16 dB at the softest).</p></div>
+    <div class="feat"><h3>Loops, tidier <span class="ver">2.45–2.49</span></h3><p><kbd>HOLD</kbd> is no longer recorded. <kbd>DEL</kbd> twice erases the synth / FM6 loop or the drum pattern. FM6 operator knobs are recorded and overdubbed.</p></div>
+    <div class="feat"><h3>Sound <span class="ver">2.45–2.49</span></h3><p>Filter DRIVE is 0 in all factory synth presets. FM6 is 30 % louder. With Shimmer or Cloud on, the synth no longer falls back to one voice too early.</p></div>
+    <div class="feat"><h3>FM DRUM, Grains, Wander <span class="ver">2.39–2.49</span></h3><p>FM DRUM is shown in the stock popup style in the sequencer and the editor. Wander’s three heads each keep their own track in the loop and overdub.</p></div>
+  </div>
+  <h3 style="margin-top:30px">Earlier: 2.27 – 2.34</h3>
+  <div class="grid-feat">
+    <div class="feat"><h3>Bounce from every engine <span class="ver">2.30–2.34</span></h3><p><kbd>SHIFT</kbd><span class="plus">+</span><kbd>RESAMPLE</kbd> prints one loop cycle to a pad in Grains, Wander, KEYS, the synth and the drums — live into the SP’s recorder, stereo, no big buffer, no screen change. CHOOSE PAD lets you pick any empty pad in any bank. The engine comes back with its sample afterwards.</p></div>
+    <div class="feat"><h3>VELO and PAD as sources <span class="ver">2.34</span></h3><p>KEYS gets PAD (VELO was there); the synth’s matrix gets VELO and PAD (nine sources); Grains’ per-knob modulation gets VELO and PAD next to its LFO shapes.</p></div>
+    <div class="feat"><h3>AMP for Grains and Wander <span class="ver">2.28–2.34</span></h3><p>Their own ATTACK – HOLD – RELEASE page, drawn and sounding as curves. ATTACK up to 7 s, RELEASE up to 9 s, HOLD up to 10 s or INF. Wander: each head its own envelope.</p></div>
+    <div class="feat"><h3>Overdub everywhere <span class="ver">2.27–2.33</span></h3><p><kbd>RESAMPLE</kbd> overdubs the Grains / Wander loop too. Their loop records each parameter on its own and keeps playing under an effect’s screen; pages 4–6 show where the loop is.</p></div>
+    <div class="feat"><h3>KEYS REVERSE button <span class="ver">2.27</span></h3><p><kbd>REVERSE</kbd> turns the sounding notes round where they are, lights while on and is recorded by the loop. ATTACK and RELEASE became modulation targets; VELO keeps the knob’s full range.</p></div>
+    <div class="feat"><h3>Loops that keep playing <span class="ver">2.27</span></h3><p>The synth’s LOOP, a held arpeggio and the drum pattern play on when you leave their screen. KEYS’ held arpeggio too; <kbd>SHIFT</kbd><span class="plus">+</span><kbd>EXIT</kbd> stops it all.</p></div>
+    <div class="feat"><h3>KEYS sound <span class="ver">2.34</span></h3><p>X-FADE is equal-power and never shorter than SHORT (and says NO LOOP when there is no loop). The filter glides — no clicks from fast moves or square LFOs. Choosing a MOD slot no longer changes anything.</p></div>
+    <div class="feat"><h3>Status you can see <span class="ver">2.33</span></h3><p>The synth shows ▶ / ● / ■ in its status line; RESAMPLE stays lit during the drums’ overdub; the same FIRST PLAY / BOUNCE / CHOOSE PAD words in every engine.</p></div>
+    <div class="feat"><h3>Under the hood <span class="ver">2.29–2.32</span></h3><p>Wavetables in half the memory (low notes identical, a tiny difference higher up), freeing room for the new features. A stuck-note bug after HOLD in Grains is fixed.</p></div>
+  </div>
+  <p class="muted" style="margin-top:14px">Coming from 2.26: Grains and Wander now have their own envelope (the pad’s ATTACK / RELEASE no longer act on them) — set RELEASE on their AMP page. KEYS settings with VELO + a positive amount sound different (soft notes now go below the knob).</p>
+  <div class="next"><a href="#cheats">← All shortcuts</a><a href="#install">Install 2.59 →</a></div>
+</div></section></div>
+
+<!-- ============ INSTALL ============ -->
+<div class="view" id="install"><section><div class="wrap">
+  <h2>Install and roll back</h2>
+  <div class="dlbox" id="download">
+    <div class="dlinfo">
+      <div class="dlname">IrakliyMOD_2_59_beta.zip</div>
+      <div class="dlmeta">2.0 MB · SP404MKII_APP1.bin + README (Russian) + checksums + FM6 folder with three example DX7 banks · for firmware 5.52 · <b>beta, tested in emulation</b></div>
+      <div class="dlmeta">SHA-256 of the .bin: <span class="hash">ffe09392ebe5eb0e69b489cfa0d2ae9ab1663b5a56992563ab23109044a24c05</span></div>
+    </div>
+    <div class="dlact">
+      <a class="btn primary" id="dlbtn" href="https://github.com/imd1982-hub/IrakliyMOD/releases/download/v2.59-beta/IrakliyMOD_2_59_beta.zip">Download 2.59 beta</a>
+      <a class="dlalt" href="https://github.com/imd1982-hub/IrakliyMOD/releases">All releases on GitHub</a>
+    </div>
+  </div>
+  <div class="two">
+    <div>
+      <ol class="plain">
+        <li>The device must run the official Roland firmware <b>5.52</b>. The mod replaces only <span class="mono">SP404MKII_APP1.bin</span>.</li>
+        <li>Copy <span class="mono">SP404MKII_APP1.bin</span> to the root of the SD card and update the same way as an official release: <kbd>SHIFT</kbd><span class="plus">+</span><kbd>UTILITY</kbd> → SETTINGS → VERSION → UPDATE.</li>
+        <li>Check the version: SETTINGS → VERSION shows <span class="mono">IrakliyMOD 2.59</span>.</li>
+        <li>For FM6 banks, copy the <span class="mono">FM6</span> folder from the zip (or your own .SYX banks in a folder of that name) to the root of the card.</li>
+        <li>To go back, install the official 5.52 from Roland the same way. Keep a copy of the synth preset file if you go back to a version before 2.34.</li>
+      </ol>
+    </div>
+    <div class="warn">
+      <p style="margin:0"><b>Experimental firmware, beta.</b> Builds up to 2.58 were played on the author’s device; 2.59 itself was tested in emulation only. It is made by one person; it is not a Roland product and Roland does not support it. Install at your own risk, and back up your project to a computer first.</p>
+    </div>
+  </div>
+</div></section></div>
+</main>
+<footer><div class="wrap">
+  <p><b>Author:</b> Irakliy. Built on the official Roland SP-404MKII firmware 5.52 (required on the device), DOOM OS 0.6.1 (MIT) and Tracelistener SG / Kits (MIT), which provide among other things the FM kits, the scales and arpeggiator engine, and the hidden effect parameters. FM6 runs on msfa (Apache 2.0), the FM engine also used by Dexed; the example banks are CC0. Roland and SP-404 are trademarks of Roland Corporation, Yamaha and DX7 of Yamaha Corporation; this project is not affiliated with either.</p>
+  <p><a href="https://github.com/imd1982-hub/IrakliyMOD">IrakliyMOD on GitHub</a> · <a href="https://github.com/imd1982-hub/IrakliyMOD/releases">releases</a> · <a href="https://github.com/imd1982-hub/IrakliyMOD/issues">report a bug</a></p>
+</div></footer>
+
+<script src="frames.js"></script>
+<script>
+// set when the video exists; empty = the button is dimmed
+const VIDEO_URL = "";
+
+const root = document.documentElement;
+if (VIDEO_URL) { const a = document.getElementById('yt'); a.href = VIDEO_URL; a.target = '_blank'; a.rel = 'noopener'; }
+else document.getElementById('yt').setAttribute('aria-disabled', 'true');
+
+const bits = {};
+for (const k in FRAMES) { const s = atob(FRAMES[k]); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); bits[k] = u; }
+function draw(cv, name){
+  const g = cv.getContext('2d'), W = cv.width, s = W / 128, b = bits[name] || new Uint8Array(1024);
+  const cs = getComputedStyle(root);
+  g.fillStyle = cs.getPropertyValue('--oled').trim() || '#06070a'; g.fillRect(0, 0, W, cv.height);
+  g.fillStyle = cs.getPropertyValue('--pxdim').trim() || '#141823';
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) g.fillRect(x * s + s * .5 - .5, y * s + s * .5 - .5, 1, 1);
+  g.fillStyle = cs.getPropertyValue('--px').trim() || '#e8efff';
+  const gap = s > 3 ? 1 : 0;
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) {
+    const i = y * 128 + x;
+    if (b[i >> 3] >> (7 - (i & 7)) & 1) g.fillRect(x * s, y * s, s - gap, s - gap);
+  }
+}
+document.querySelectorAll('canvas[data-frame]').forEach(c => draw(c, c.dataset.frame));
+
+const HERO = [
+  ['fm6_algo', 'FM6 · DX7 algorithm 19'],
+  ['fm6_op', 'FM6 · operator 3'],
+  ['fm6_files', 'FM6 · DX7 banks on the SD card'],
+  ['fm6_env', 'FM6 · operator envelope'],
+  ['keys_mod', 'KEYS · PAD and VELO move the sound'],
+  ['grains_amp', 'Grains · an envelope in curves, up to 7 s'],
+  ['keys_sound', 'KEYS · the window you play'],
+  ['synth_mod', 'Synth · nine modulation sources'],
+  ['grains_filter', 'Grains · multimode filter'],
+  ['grains1', 'Grains'],
+  ['wander1', 'Wander · three heads'],
+  ['keys_xfade', 'KEYS · reverse, X-FADE, ping-pong'],
+  ['synth_loop', 'Synth · the loop plays'],
+  ['fm_fm', 'FM drum editor'],
+  ['fxmod', 'FX MOD · effect LFOs'],
+  ['keys_lfo', 'KEYS · LFO'],
+];
+let hi = 0, timer = null;
+const hero = document.getElementById('hero'), dots = document.getElementById('heroDots');
+HERO.forEach((h, i) => { const d = document.createElement('button'); d.type = 'button'; d.setAttribute('aria-label', h[1]); d.addEventListener('click', () => { show(i); restart(); }); dots.appendChild(d); });
+function heroCaption(){ document.getElementById('heroCap').textContent = HERO[hi][1]; }
+function show(i){ hi = i; draw(hero, HERO[i][0]); [...dots.children].forEach((d, k) => d.setAttribute('aria-current', k === i)); heroCaption(); }
+function restart(){ if (timer) clearInterval(timer); if (!matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(() => show((hi + 1) % HERO.length), 3200); }
+
+show(0); restart();
+// one module per view: the address's #name picks it
+const VIEWS = ['start','tour','try','grains','wander','keys','synth','fm6','drums','bounce','capture','effects','cheats','news','install'];
+function route(){
+  const h = (location.hash || '#start').slice(1), v = VIEWS.includes(h) ? h : 'start';
+  document.querySelectorAll('.view').forEach(e => e.classList.toggle('on', e.id === v));
+  document.querySelectorAll('nav.tabs a').forEach(a => a.setAttribute('aria-current', a.getAttribute('href') === '#' + v ? 'page' : 'false'));
+  const t = document.querySelector('nav.tabs a[aria-current="page"]'); if (t) t.scrollIntoView({block: 'nearest', inline: 'center'});
+  window.scrollTo(0, 0);
+}
+addEventListener('hashchange', route); route();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { document.querySelectorAll('canvas[data-frame]').forEach(c => draw(c, c.dataset.frame)); show(hi); });
+</script>
+</body>
+</html>
