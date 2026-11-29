@@ -102,8 +102,9 @@ def sd_card(emulator_api, tmp_path_factory):
 def boot_unit(emulator_api, firmware, sd_card, tmp_path):
     """Boot the exact test image, using temporary overlays for both drives."""
     @contextmanager
-    def boot(audio_sink=None):
-        with emulator_api.Emulator(firmware, sd_card=sd_card, audio_sink=audio_sink) as unit:
+    def boot(audio_sink=None, *, image=None):
+        app1 = firmware if image is None else image
+        with emulator_api.Emulator(app1, sd_card=sd_card, audio_sink=audio_sink) as unit:
             if not unit.wait_for_main(timeout=45, quiet=0.8):
                 unit.save_screen(tmp_path / "boot-failed.png")
                 pytest.fail(f"Firmware did not boot to the Main screen. QEMU: {unit.output_tail(1500)}")
