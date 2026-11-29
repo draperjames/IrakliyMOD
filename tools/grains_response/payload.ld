@@ -1,14 +1,15 @@
 /* 4 KiB of upper SDRAM, outside every COPY and ZERO range in 2.59 beta. */
 MEMORY { PAYLOAD (rwx) : ORIGIN = 0x83fd0000, LENGTH = 4K }
 
-pos_original       = 0x83835aa6;
-pos_ignore         = 0x83835a2e;
-pos_apply          = 0x83835c4e;
-pos_page_resume    = 0x83835d56;
-pos_glide_resume   = 0x83830ea8;
-voice_spawn_resume = 0x8382faac;
-voice_phase_resume = 0x8382fbcc;
-voice_gain_resume  = 0x8382fcb4;
+grains_input_original = 0x83835aa6;
+grains_input_ignore   = 0x83835a2e;
+grains_input_apply    = 0x83835c4e;
+grains_page_resume    = 0x83835d56;
+pos_glide_resume      = 0x83830ea8;
+voice_interval_resume = 0x8382f660;
+voice_spawn_resume    = 0x8382faac;
+voice_phase_resume    = 0x8382fbcc;
+voice_gain_resume     = 0x8382fcb4;
 
 SECTIONS {
     .payload : {

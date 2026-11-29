@@ -303,3 +303,106 @@ def test_long_grain_audio_response(candidate, boot_unit, release_image, response
             assert median(latencies) > 65, latencies
             assert max(up, down) > 155, (up, down)
         unit.release("PAD3")
+
+
+CLOUD_CONTROLS = ("CTRL1", "CTRL2", "CTRL3")
+
+
+def cloud_settings(unit, state):
+    grains = unit.read_u32(state + 4)
+    spread = unit.read_u32(state + 0x2AC) & POS_MASK
+    return spread, (grains >> 14) & POS_MASK, (grains >> 7) & POS_MASK
+
+
+@pytest.mark.parametrize("candidate", (False, True), ids=("release", "candidate"))
+def test_cloud_controls_take_over_away_from_stored_values(candidate, boot_unit,
+                                                        release_image, response_image):
+    with boot_unit(image=response_image if candidate else release_image) as unit:
+        state = open_grains(unit)
+        physical = (3150, 3650, 3400)
+        for knob, target in zip(CLOUD_CONTROLS, physical):
+            sweep(unit, knob, 0, target)
+        unit.wait(0.25)
+
+        before = cloud_settings(unit, state)
+        unit.turn(1)
+        assert cloud_settings(unit, state) == before
+        for index, (knob, start) in enumerate(zip(CLOUD_CONTROLS, physical)):
+            sweep(unit, knob, start, start + 185)
+            unit.wait(0.22)
+            after = cloud_settings(unit, state)
+            for other, (old, new) in enumerate(zip(before, after)):
+                if candidate and other == index:
+                    assert 1 <= new - old <= 13, (knob, before, after)
+                else:
+                    assert new == old, (knob, before, after)
+            before = after
+        unit.release("PAD3")
+
+
+def engine_snapshot(unit, state, dump):
+    # Read one render snapshot so an age and its active flag come from the same block.
+    dump.unlink(missing_ok=True)
+    unit._monitor(f'pmemsave {state + 0x24:#x} 0x110 "{dump}"')
+    deadline = time.monotonic() + 2
+    while not dump.exists() or dump.stat().st_size != 0x110:
+        assert time.monotonic() < deadline, "DM-404 did not return the grain state"
+        unit.wait(0.005)
+    words = struct.unpack("<68I", dump.read_bytes())
+    voices = {
+        slot: words[4 + slot * 8:7 + slot * 8]
+        for slot in range(8) if words[7 + slot * 8]
+    }
+    return words[3], voices
+
+
+def test_cloud_edits_reach_playing_grains(boot_unit, response_image, pcm_emulator,
+                                         split_tone_card, tmp_path):
+    dump = tmp_path / "grain-engine.bin"
+    with boot_unit(lambda _: None, image=response_image, media=split_tone_card,
+                   emulator_type=pcm_emulator) as unit:
+        state = open_grains(unit)
+        unit.turn(1)
+        for knob in CLOUD_CONTROLS:
+            sweep(unit, knob, 0, 4095)
+            unit.wait(0.22)
+        assert cloud_settings(unit, state) == (127, 127, 127)
+        sweep(unit, "CTRL2", 4095, 0)
+        wait_audio(unit, 0.80)
+        assert cloud_settings(unit, state) == (127, 0, 127)
+
+        # Increase density near the start of a 320 ms wait. The new wait
+        # must fit the 80 ms interval while the prior grains keep playing.
+        deadline = time.monotonic() + 4
+        while True:
+            countdown, old_voices = engine_snapshot(unit, state, dump)
+            if countdown >= 12500 and old_voices:
+                break
+            assert time.monotonic() < deadline, f"Expected the low-density interval, got {countdown}"
+            wait_audio(unit, 0.022)
+        unit.set_knob("CTRL2", 4095)
+        wait_audio(unit, 0.155)
+        countdown, voices = engine_snapshot(unit, state, dump)
+        assert cloud_settings(unit, state)[1] == 127
+        assert countdown <= 4000, f"Density kept the old countdown of {countdown} samples"
+        assert any(slot in voices and voices[slot][1] > old_age
+                   for slot, (_, old_age, _) in old_voices.items()), "Density interrupted existing voices"
+
+        # A zero-spread cloud converges on a common source position promptly.
+        starts = {start for start, _, _ in voices.values()}
+        assert len(starts) > 1, starts
+        unit.set_knob("CTRL1", 0)
+        wait_audio(unit, 0.175)
+        _, voices = engine_snapshot(unit, state, dump)
+        assert cloud_settings(unit, state)[0] == 0
+        starts = {start for start, _, _ in voices.values()}
+        assert len(starts) == 1, f"Previously spread-out grains remain active at {starts}"
+
+        # Reducing SIZE replaces the old long cloud with 10 ms grains.
+        unit.set_knob("CTRL3", 0)
+        wait_audio(unit, 0.175)
+        _, voices = engine_snapshot(unit, state, dump)
+        assert cloud_settings(unit, state)[2] == 0
+        durations = {duration for _, _, duration in voices.values()}
+        assert durations == {480}, f"Expected only 10 ms grains, got lengths {durations}"
+        unit.release("PAD3")

@@ -7,40 +7,52 @@
 .equ AUDIO_FADE_LEFT, 8
 .equ AUDIO_FAST_NEXT, 12
 
-.global pos_input, pos_page, pos_glide, voice_spawn, voice_phase, voice_gain
+.global grains_input, grains_page, pos_glide, voice_interval, voice_spawn, voice_phase, voice_gain
 .thumb_func
-pos_input:
+grains_input:
     movw r2, #0x1a6c
-    orrs r3, r6, r9        @ UI mode and parameter index must both be zero.
+    cmp r6, #0           @ Grains only.
     bne 1f
-    ldr r3, [sp]           @ POS occupies the low seven bits of its word.
-    cbnz r3, 1f
+    ldr.w r3, [r4, #0x164]
+    cmp r9, #0
+    beq 3f               @ POS on the first page.
+    cmp r9, #3
+    blo 1f
+    cmp r9, #5
+    bhi 1f
+    subs r3, #1          @ SPREAD, DENSITY and SIZE on the second page.
+3:  cbnz r3, 1f
     ldr r3, [sl, r2]       @ Original system settings object null check.
     cbz r3, 2f
     push.w {r0-r3, ip, lr}
-    ldr r2, [r0]
+    ldr r2, [sp, #24]      @ Original packed-parameter shift.
+    ldr r3, [r0]
+    lsrs r2, r3, r2
     and r2, r2, #127
+    mov r3, r9
     mov r0, r4
-    bl relative_pos
+    bl relative_control
     str r0, [sp, #4]       @ Replace the original input value in saved r1.
     ldr r2, [sp]
     ldr r2, [r2]
+    ldr r3, [sp, #24]
+    lsrs r2, r3
     and r2, r2, #127
     cmp r0, r2
     pop.w {r0-r3, ip, lr}
     beq 2f
-    b.w pos_apply          @ Use the original packed store, redraw and recorder path.
-1:  b.w pos_original
-2:  b.w pos_ignore
+    b.w grains_input_apply  @ Use the original packed store, redraw and recorder path.
+1:  b.w grains_input_original
+2:  b.w grains_input_ignore
 
 .thumb_func
-pos_page:
+grains_page:
     push.w {r0-r3, ip, lr}
     mov r0, r2
-    bl track_pos_page
+    bl track_grains_page
     pop.w {r0-r3, ip, lr}
     ldr.w r0, [r2, #0x270]
-    b.w pos_page_resume
+    b.w grains_page_resume
 
 .thumb_func
 pos_glide:
@@ -51,6 +63,17 @@ pos_glide:
     pop.w {r0-r3, ip, lr}
     and r6, r1, #127
     b.w pos_glide_resume
+
+.thumb_func
+voice_interval:
+    str r3, [sp, #0x38]
+    push.w {r0-r3, ip, lr}
+    ldr r0, [sp, #0x64 + 24]
+    mov r1, r3
+    bl track_grain_interval
+    pop.w {r0-r3, ip, lr}
+    ldr r3, [sp, #0x5c]
+    b.w voice_interval_resume
 
 .thumb_func
 voice_spawn:

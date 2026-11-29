@@ -1,4 +1,4 @@
-"""Build the relative-POS and faster-grain-response candidate from 2.59 beta."""
+"""Build the faster Grains control and audio response candidate from 2.59 beta."""
 
 import argparse
 from hashlib import sha256
@@ -19,10 +19,11 @@ except ImportError:
 RUNTIME = 0x83FD0000
 SOURCE = Path(__file__).resolve().parent / "grains_response"
 HOOKS = (
-    (0x83835AA2, "41f66c22", "pos_input", False),
-    (0x83835D52, "d2f87002", "pos_page", False),
+    (0x83835AA2, "41f66c22", "grains_input", False),
+    (0x83835D52, "d2f87002", "grains_page", False),
     (0x83830EA4, "01f07f06", "pos_glide", False),
     (0x838312DC, "fef708f9", "render_grains", True),
+    (0x8382F65C, "0e93179b", "voice_interval", False),
     (0x8382FAA8, "82ee060a", "voice_spawn", False),
     (0x8382FBC8, "80ee010a", "voice_phase", False),
     (0x8382FCB0, "9bed040a", "voice_gain", False),

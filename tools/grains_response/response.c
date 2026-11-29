@@ -7,18 +7,33 @@
 enum {
     KNOB_MAX = 127,
     STOP_DEADBAND = 3,
-    POS_PAGE = 0x164,
+    GRAINS_PAGE = 0x164,
     UI_MODE = 0x270,
     PAD_SLOT = 0x0c,
-    PACKED_POS = 0x04,
+    PACKED_GRAINS = 0x04,
+    PACKED_CLOUD = 0x2ac,
     STATE_EXTENSION = 0x10,
     NOTE_SEQUENCE = 0xf54,
     POS_GLIDE_SAMPLES = 0x1044,
     GRAIN_ENGINE = 0x24,
     CTRL1_ADC = 0x8024694c,
+    ADC_STRIDE = 4,
     VOICE_COUNT = 8,
     TRANSITION_STEPS = 3,
     FADE_SAMPLES = 768, // 16 ms at 48 kHz, in whole 64-sample render blocks.
+};
+
+typedef enum { POSITION, SPREAD, DENSITY, SIZE, CONTROL_COUNT } Control;
+
+// 2.59 resolves these parameter numbers to the same packed fields in its UI.
+static const struct {
+    uint16_t offset;
+    uint8_t shift, knob;
+} controls[CONTROL_COUNT] = {
+    [POSITION] = {PACKED_GRAINS, 0, 0},
+    [SPREAD] = {PACKED_CLOUD, 0, 0},
+    [DENSITY] = {PACKED_GRAINS, 14, 1},
+    [SIZE] = {PACKED_GRAINS, 7, 2},
 };
 
 typedef struct {
@@ -35,8 +50,8 @@ typedef struct {
 typedef struct {
     uint32_t fast_voices, fading_voices, fade_left, fast_next;
     Engine *engine;
-    uint32_t sample, pad, note, last_position;
-    bool gate, retrigger, reserving_voice;
+    uint32_t sample, pad, note, last[CONTROL_COUNT], interval;
+    bool gate, retrigger, reserving_voice, retime_density;
 } AudioState;
 
 _Static_assert(sizeof(Voice) == 0x20 && offsetof(Engine, voice) == 0x10,
@@ -50,18 +65,18 @@ _Static_assert(offsetof(AudioState, fast_voices) == 0 &&
 typedef struct {
     const uint32_t *state;
     uint32_t pad, sample, note, physical, logical, applied;
-    bool on_pos_page;
 } KnobAnchor;
 
 typedef struct {
     const uint32_t *state;
-    uint32_t pad, sample, note, position;
+    uint32_t pad, sample, note, value;
 } ManualEdit;
 
 #define PAYLOAD_STATE __attribute__((section(".payload_state")))
 AudioState audio PAYLOAD_STATE = {0};
-static KnobAnchor anchor PAYLOAD_STATE = {0};
-static volatile ManualEdit manual_edit PAYLOAD_STATE = {0};
+static KnobAnchor anchors[CONTROL_COUNT] PAYLOAD_STATE = {0};
+static uint32_t tracked_page PAYLOAD_STATE = UINT32_MAX;
+static volatile ManualEdit manual_edits[CONTROL_COUNT] PAYLOAD_STATE = {0};
 
 static uint32_t word(const uint32_t *state, unsigned offset)
 {
@@ -74,23 +89,29 @@ static uint32_t note_sequence(const uint32_t *state)
     return extension >= 0x200 ? word(state, extension + NOTE_SEQUENCE) : 0;
 }
 
-static bool anchor_matches(const uint32_t *state, uint32_t position)
+static uint32_t stored_value(const uint32_t *state, Control control)
 {
-    return anchor.on_pos_page && anchor.state == state && anchor.applied == position &&
-           anchor.pad == word(state, PAD_SLOT) && anchor.sample == word(state, GRAIN_ENGINE) &&
-           anchor.note == note_sequence(state);
+    return (word(state, controls[control].offset) >> controls[control].shift) & KNOB_MAX;
 }
 
-static void set_anchor(const uint32_t *state, uint32_t physical, uint32_t logical)
+static bool anchor_matches(const KnobAnchor *anchor, const uint32_t *state,
+                           uint32_t note, uint32_t value)
 {
-    anchor.state = state;
-    anchor.pad = word(state, PAD_SLOT);
-    anchor.sample = word(state, GRAIN_ENGINE);
-    anchor.note = note_sequence(state);
-    anchor.physical = physical;
-    anchor.logical = logical;
-    anchor.applied = logical;
-    anchor.on_pos_page = true;
+    return anchor->state == state && anchor->applied == value &&
+           anchor->pad == word(state, PAD_SLOT) && anchor->sample == word(state, GRAIN_ENGINE) &&
+           anchor->note == note;
+}
+
+static void set_anchor(KnobAnchor *anchor, const uint32_t *state, uint32_t note,
+                       uint32_t physical, uint32_t logical)
+{
+    anchor->state = state;
+    anchor->pad = word(state, PAD_SLOT);
+    anchor->sample = word(state, GRAIN_ENGINE);
+    anchor->note = note;
+    anchor->physical = physical;
+    anchor->logical = logical;
+    anchor->applied = logical;
 }
 
 static uint32_t knob_position(uint32_t raw)
@@ -103,16 +124,29 @@ static uint32_t knob_position(uint32_t raw)
     return raw >= KNOB_MAX - STOP_DEADBAND ? KNOB_MAX : raw;
 }
 
-void track_pos_page(const uint32_t *state)
+void track_grains_page(const uint32_t *state)
 {
-    if (word(state, UI_MODE) || word(state, POS_PAGE) % 3) {
-        anchor.on_pos_page = false;
+    uint32_t page = word(state, UI_MODE) ? UINT32_MAX : word(state, GRAINS_PAGE);
+    if (tracked_page != page) {
+        tracked_page = page;
+        for (unsigned i = 0; i < CONTROL_COUNT; ++i) {
+            anchors[i].state = 0;
+        }
+    }
+    if (page > 1) {
         return;
     }
-    uint32_t position = word(state, PACKED_POS) & KNOB_MAX;
-    if (!anchor_matches(state, position)) {
-        uint32_t physical = *(volatile const uint8_t *)CTRL1_ADC;
-        set_anchor(state, knob_position(physical & KNOB_MAX), position);
+    Control first = page ? SPREAD : POSITION;
+    Control end = page ? CONTROL_COUNT : SPREAD;
+    uint32_t note = page ? 0 : note_sequence(state);
+    for (Control control = first; control < end; ++control) {
+        KnobAnchor *anchor = &anchors[control];
+        uint32_t value = stored_value(state, control);
+        if (!anchor_matches(anchor, state, note, value)) {
+            uintptr_t adc = CTRL1_ADC + controls[control].knob * ADC_STRIDE;
+            uint32_t physical = *(volatile const uint8_t *)adc & KNOB_MAX;
+            set_anchor(anchor, state, note, knob_position(physical), value);
+        }
     }
 }
 
@@ -120,7 +154,7 @@ static uint32_t scale_movement(uint32_t delta, uint32_t travel, uint32_t room)
 {
     if (room <= travel) {
         // Round toward the direction of travel so the first reported move
-        // can change POS even when its available range is compressed.
+        // can change the value even when its available range is compressed.
         return (delta * room + travel - 1) / travel;
     }
     // Keep the gain close to one around the anchor, then increase it
@@ -129,54 +163,58 @@ static uint32_t scale_movement(uint32_t delta, uint32_t travel, uint32_t room)
     return delta + ((room - travel) * delta * delta + square / 2) / square;
 }
 
-uint32_t relative_pos(const uint32_t *state, uint32_t physical, uint32_t position)
+uint32_t relative_control(const uint32_t *state, uint32_t physical, uint32_t value,
+                          unsigned parameter)
 {
+    Control control = parameter ? parameter - 2 : POSITION;
+    KnobAnchor *anchor = &anchors[control];
+    uint32_t note = control == POSITION ? note_sequence(state) : 0;
     physical = knob_position(physical);
-    if (!anchor_matches(state, position)) {
+    if (!anchor_matches(anchor, state, note, value)) {
         // A source change can be handled before its next OLED redraw.
-        set_anchor(state, physical, position);
-        return position;
+        set_anchor(anchor, state, note, physical, value);
+        return value;
     }
-    if (physical == anchor.physical) {
-        position = anchor.logical;
-    } else if (physical > anchor.physical) {
-        position = anchor.logical + scale_movement(physical - anchor.physical,
-            KNOB_MAX - anchor.physical, KNOB_MAX - anchor.logical);
+    if (physical == anchor->physical) {
+        value = anchor->logical;
+    } else if (physical > anchor->physical) {
+        value = anchor->logical + scale_movement(physical - anchor->physical,
+            KNOB_MAX - anchor->physical, KNOB_MAX - anchor->logical);
     } else {
-        position = anchor.logical - scale_movement(anchor.physical - physical,
-            anchor.physical, anchor.logical);
+        value = anchor->logical - scale_movement(anchor->physical - physical,
+            anchor->physical, anchor->logical);
     }
 
-    if (position != anchor.applied) {
-        manual_edit.state = 0;
-        manual_edit.pad = anchor.pad;
-        manual_edit.sample = anchor.sample;
-        manual_edit.note = anchor.note;
-        manual_edit.position = position;
-        manual_edit.state = state;
-        anchor.applied = position;
+    if (value != anchor->applied) {
+        volatile ManualEdit *edit = &manual_edits[control];
+        edit->state = 0;
+        edit->pad = anchor->pad;
+        edit->sample = anchor->sample;
+        edit->note = anchor->note;
+        edit->value = value;
+        edit->state = state;
+        anchor->applied = value;
     }
-    if ((physical == 0 && position == 0) ||
-        (physical == KNOB_MAX && position == KNOB_MAX)) {
-        set_anchor(state, physical, position);
+    if ((physical == 0 && value == 0) || (physical == KNOB_MAX && value == KNOB_MAX)) {
+        set_anchor(anchor, state, note, physical, value);
     }
-    return position;
+    return value;
 }
 
-static bool is_manual_position(const uint32_t *state, uint32_t sample, uint32_t pad,
-                               uint32_t note, uint32_t position)
+static bool is_manual_edit(Control control, const uint32_t *state, uint32_t sample,
+                           uint32_t pad, uint32_t note, uint32_t value)
 {
-    return manual_edit.state == state && manual_edit.pad == pad &&
-           manual_edit.sample == sample && manual_edit.note == note &&
-           manual_edit.position == position;
+    const volatile ManualEdit *edit = &manual_edits[control];
+    return edit->state == state && edit->pad == pad && edit->sample == sample &&
+           (control != POSITION || edit->note == note) && edit->value == value;
 }
 
 void end_glide_on_manual_pos(uint32_t *state, uint32_t extension)
 {
     uint32_t *remaining = &state[(extension + POS_GLIDE_SAMPLES) / sizeof(*state)];
     if (*remaining && !word(state, UI_MODE) &&
-        is_manual_position(state, word(state, GRAIN_ENGINE), word(state, PAD_SLOT),
-                           note_sequence(state), word(state, PACKED_POS) & KNOB_MAX)) {
+        is_manual_edit(POSITION, state, word(state, GRAIN_ENGINE), word(state, PAD_SLOT),
+                       note_sequence(state), stored_value(state, POSITION))) {
         // A deliberate knob edit takes over from a still-gliding note.
         // Let the crossfade handle the resulting change in grain position.
         *remaining = 0;
@@ -201,7 +239,7 @@ static void advance_fade(Engine *engine, uint32_t count)
     audio.reserving_voice = false;
 }
 
-static void start_transition(Engine *engine, uint32_t position)
+static bool start_transition(Engine *engine)
 {
     uint32_t active = 0;
     unsigned oldest = 0;
@@ -222,15 +260,29 @@ static void start_transition(Engine *engine, uint32_t position)
         audio.fading_voices = 1u << oldest;
         audio.fade_left = FADE_SAMPLES;
         audio.reserving_voice = true;
-        return;
+        return false;
     }
 
     audio.fading_voices = active;
     audio.fade_left = active ? FADE_SAMPLES : 0;
     audio.fast_next = true;
-    audio.last_position = position;
     audio.retrigger = false;
     engine->spawn_in = 0;
+    return true;
+}
+
+void track_grain_interval(Engine *engine, uint32_t interval)
+{
+    if (audio.engine != engine) {
+        return;
+    }
+    if (audio.retime_density && audio.interval) {
+        // Keep the same fraction of the wait, using the actual old and new
+        // intervals from the renderer. This also retains any timing jitter.
+        engine->spawn_in = (engine->spawn_in * interval + audio.interval / 2) / audio.interval;
+    }
+    audio.interval = interval;
+    audio.retime_density = false;
 }
 
 typedef void (*Render)(Engine *, void *, uint32_t, uint32_t *);
@@ -249,7 +301,6 @@ void render_grains(Engine *engine, void *mix, uint32_t count, uint32_t *params)
     }
     uint32_t pad = word(state, PAD_SLOT);
     uint32_t note = note_sequence(state);
-    uint32_t stored_pos = word(state, PACKED_POS) & KNOB_MAX;
     bool gate = params[3] && engine->sample;
     if (audio.engine != engine || audio.sample != engine->sample || audio.pad != pad) {
         audio.fast_voices = 0;
@@ -262,8 +313,8 @@ void render_grains(Engine *engine, void *mix, uint32_t count, uint32_t *params)
         audio.gate = false;
         audio.retrigger = false;
         audio.reserving_voice = false;
+        audio.interval = 0;
     }
-    bool edited = is_manual_position(state, engine->sample, pad, note, stored_pos);
     if (!gate) {
         audio.retrigger = false;
         audio.fast_next = false;
@@ -273,15 +324,29 @@ void render_grains(Engine *engine, void *mix, uint32_t count, uint32_t *params)
     audio.gate = gate;
     audio.note = note;
 
-    uint32_t last = audio.last_position;
-    uint32_t distance = stored_pos > last ? stored_pos - last : last - stored_pos;
-    bool endpoint = stored_pos == 0 || stored_pos == KNOB_MAX;
-    bool moved = edited && distance && (distance >= TRANSITION_STEPS || endpoint);
-    if (gate && !audio.fading_voices && (audio.retrigger || moved)) {
-        start_transition(engine, stored_pos);
+    bool moved = false;
+    audio.retime_density = false;
+    uint32_t values[CONTROL_COUNT];
+    for (Control control = POSITION; control < CONTROL_COUNT; ++control) {
+        uint32_t value = stored_value(state, control);
+        values[control] = value;
+        uint32_t before = audio.last[control];
+        bool edited = is_manual_edit(control, state, engine->sample, pad, note, value);
+        if (control == DENSITY) {
+            audio.retime_density = gate && edited && value != before && !audio.reserving_voice;
+        } else {
+            uint32_t distance = value > before ? value - before : before - value;
+            bool endpoint = value == 0 || value == KNOB_MAX;
+            moved |= edited && distance && (distance >= TRANSITION_STEPS || endpoint);
+        }
+        if (!gate || !edited || control == DENSITY) {
+            audio.last[control] = value;
+        }
     }
-    if (!edited && !audio.retrigger) {
-        audio.last_position = stored_pos;
+    if (gate && !audio.fading_voices && (audio.retrigger || moved) && start_transition(engine)) {
+        for (Control control = POSITION; control < CONTROL_COUNT; ++control) {
+            audio.last[control] = values[control];
+        }
     }
     if (audio.reserving_voice && engine->spawn_in < count) {
         engine->spawn_in = count;
