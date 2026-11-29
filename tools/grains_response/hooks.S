@@ -6,10 +6,11 @@
 .equ AUDIO_FADING_VOICES, 4
 .equ AUDIO_FADE_LEFT, 8
 .equ AUDIO_FAST_NEXT, 12
+.equ AUDIO_ENGINE, 16
 .equ PANEL_EVENT_IS_REPLAY, 0x837e98a0
 
-.global grains_input, grains_page, pos_glide, voice_interval, voice_spawn, voice_phase, voice_gain
-.global grains_pad_route
+.global grains_input, grains_page, pos_glide, voice_interval, density_gain, voice_spawn, voice_phase, voice_gain
+.global grains_pad_route, density_display
 .thumb_func
 grains_pad_route:
     @ The looper sets this byte only around its synthetic panel dispatch.
@@ -34,9 +35,12 @@ grains_input:
     beq 3f               @ POS on the first page.
     cmp r9, #3
     blo 1f
-    cmp r9, #5
+    cmp r9, #8
     bhi 1f
     subs r3, #1          @ SPREAD, DENSITY and SIZE on the second page.
+    cmp r9, #6
+    it hs
+    subhs r3, #1         @ SHAPE, RANDOM and STEREO on the third page.
 3:  cbnz r3, 1f
     ldr r3, [sl, r2]       @ Original system settings object null check.
     cbz r3, 2f
@@ -82,14 +86,48 @@ pos_glide:
 
 .thumb_func
 voice_interval:
-    str r3, [sp, #0x38]
     push.w {r0-r3, ip, lr}
     ldr r0, [sp, #0x64 + 24]
     mov r1, r3
-    bl track_grain_interval
+    ldr r2, [sp, #0x40 + 24]  @ The original sample-limited grain duration.
+    ldr r3, [sp, #0x5c + 24]
+    ldr r3, [r3, #8]           @ Effective density, including modulation.
+    bl grain_interval
+    str r0, [sp, #0x38 + 24]
     pop.w {r0-r3, ip, lr}
     ldr r3, [sp, #0x5c]
     b.w voice_interval_resume
+
+.thumb_func
+density_gain:
+    vcvt.f32.u32 s2, s2
+    ldr r1, =audio
+    ldr r1, [r1, #AUDIO_ENGINE]
+    cmp r1, r6
+    bne 1f
+    ldr r1, [sp, #0x5c]
+    ldr r1, [r1, #8]
+    vmov s2, r1
+    vcvt.f32.u32 s2, s2
+    vldr s31, density_per_step
+    vmul.f32 s2, s2, s31
+    vmov.f32 s31, #2.0
+    vadd.f32 s2, s2, s31
+1:  b.w density_gain_resume
+
+.thumb_func
+density_display:
+    ldr r1, [sp, #0x38]    @ Page group in the Grains display.
+    cmp r1, #1
+    bne 1f
+    cmp fp, #1             @ Middle column.
+    bne 1f
+    ldr r1, [sp, #0x74]
+    ubfx r1, r1, #14, #7   @ Apply the same effective value as the renderer.
+    bl format_density
+    b.w density_display_suffix
+1:  ldr r1, =0x83837e9e    @ Firmware's "%d" formatter for all other fields.
+    b.w density_display_original
 
 .thumb_func
 voice_spawn:
@@ -177,6 +215,8 @@ voice_gain:
 .align 2
 inverse_fade_samples:
     .float 0.0013020833333333333  @ 1/768
+density_per_step:
+    .float 0.047244094488188976   @ 6/127, as used by the interval calculation
 .ltorg
 
 .section .note.GNU-stack,"",%progbits

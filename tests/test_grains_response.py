@@ -9,11 +9,12 @@ import struct
 import subprocess
 import sys
 import time
+from typing import NamedTuple
 import wave
 
 import pytest
 
-from test_custom_controls import import_samples
+from test_custom_controls import import_samples, pixels
 from tools.make_grains_response import make_grains_response, RELEASE_SHA256
 
 
@@ -318,23 +319,44 @@ def cloud_settings(unit, state):
     return spread, (grains >> 14) & POS_MASK, (grains >> 7) & POS_MASK
 
 
+def shape_settings(unit, state):
+    packed = unit.read_u32(state + 0x170)
+    return tuple((packed >> shift) & POS_MASK for shift in (0, 7, 14))
+
+
+@pytest.mark.parametrize("page", ("grain", "shape"))
 @pytest.mark.parametrize("candidate", (False, True), ids=("release", "candidate"))
-def test_cloud_controls_take_over_away_from_stored_values(candidate, boot_unit,
-                                                        release_image, response_image):
+def test_page_controls_take_over_away_from_stored_values(candidate, page, boot_unit,
+                                                         release_image, response_image):
     with boot_unit(image=response_image if candidate else release_image) as unit:
         state = open_grains(unit)
-        physical = (3150, 3650, 3400)
+        read_settings = cloud_settings
+        start = 0
+        if page == "shape":
+            unit.turn(1)
+            unit.turn(1)
+            # Stereo starts at its upper stop. Put all three settings at
+            # midrange before staging mismatched knob positions off-page.
+            for knob in CLOUD_CONTROLS:
+                sweep(unit, knob, 0, 4095)
+                unit.wait(0.22)
+                sweep(unit, knob, 4095, 2048)
+                unit.wait(0.22)
+            unit.turn(-1)
+            read_settings = shape_settings
+            start = 2048
+        physical = (3150, 3200, 3250) if page == "shape" else (3150, 3650, 3400)
         for knob, target in zip(CLOUD_CONTROLS, physical):
-            sweep(unit, knob, 0, target)
+            sweep(unit, knob, start, target)
         unit.wait(0.25)
 
-        before = cloud_settings(unit, state)
+        before = read_settings(unit, state)
         unit.turn(1)
-        assert cloud_settings(unit, state) == before
+        assert read_settings(unit, state) == before
         for index, (knob, start) in enumerate(zip(CLOUD_CONTROLS, physical)):
             sweep(unit, knob, start, start + 185)
             unit.wait(0.22)
-            after = cloud_settings(unit, state)
+            after = read_settings(unit, state)
             for other, (old, new) in enumerate(zip(before, after)):
                 if candidate and other == index:
                     assert 1 <= new - old <= 13, (knob, before, after)
@@ -342,6 +364,15 @@ def test_cloud_controls_take_over_away_from_stored_values(candidate, boot_unit,
                     assert new == old, (knob, before, after)
             before = after
         unit.release("PAD3")
+
+
+class Grain(NamedTuple):
+    start: int
+    age: int
+    duration: int
+    pitch: float
+    shape: float
+    pan: float
 
 
 def engine_snapshot(unit, state, dump):
@@ -352,12 +383,16 @@ def engine_snapshot(unit, state, dump):
     while not dump.exists() or dump.stat().st_size != 0x110:
         assert time.monotonic() < deadline, "DM-404 did not return the grain state"
         unit.wait(0.005)
-    words = struct.unpack("<68I", dump.read_bytes())
-    voices = {
-        slot: words[4 + slot * 8:7 + slot * 8]
-        for slot in range(8) if words[7 + slot * 8]
-    }
-    return words[3], voices
+    data = dump.read_bytes()
+    countdown, = struct.unpack_from("<I", data, 12)
+    voices = {}
+    for slot in range(8):
+        start, age, duration, active, _, pitch, shape, pan = struct.unpack_from(
+            "<4I4f", data, 16 + slot * GRAIN_STRIDE
+        )
+        if active:
+            voices[slot] = Grain(start, age, duration, pitch, shape, pan)
+    return countdown, voices
 
 
 def test_cloud_edits_reach_playing_grains(boot_unit, response_image, pcm_emulator,
@@ -389,17 +424,17 @@ def test_cloud_edits_reach_playing_grains(boot_unit, response_image, pcm_emulato
         countdown, voices = engine_snapshot(unit, state, dump)
         assert cloud_settings(unit, state)[1] == 127
         assert countdown <= 4000, f"Density kept the old countdown of {countdown} samples"
-        assert any(slot in voices and voices[slot][1] > old_age
-                   for slot, (_, old_age, _) in old_voices.items()), "Density interrupted existing voices"
+        assert any(slot in voices and voices[slot].age > old.age
+                   for slot, old in old_voices.items()), "Density interrupted existing voices"
 
         # A zero-spread cloud converges on a common source position promptly.
-        starts = {start for start, _, _ in voices.values()}
+        starts = {grain.start for grain in voices.values()}
         assert len(starts) > 1, starts
         unit.set_knob("CTRL1", 0)
         wait_audio(unit, 0.175)
         _, voices = engine_snapshot(unit, state, dump)
         assert cloud_settings(unit, state)[0] == 0
-        starts = {start for start, _, _ in voices.values()}
+        starts = {grain.start for grain in voices.values()}
         assert len(starts) == 1, f"Previously spread-out grains remain active at {starts}"
 
         # Reducing SIZE replaces the old long cloud with 10 ms grains.
@@ -407,6 +442,82 @@ def test_cloud_edits_reach_playing_grains(boot_unit, response_image, pcm_emulato
         wait_audio(unit, 0.175)
         _, voices = engine_snapshot(unit, state, dump)
         assert cloud_settings(unit, state)[2] == 0
-        durations = {duration for _, _, duration in voices.values()}
+        durations = {grain.duration for grain in voices.values()}
         assert durations == {480}, f"Expected only 10 ms grains, got lengths {durations}"
+        unit.release("PAD3")
+
+
+@pytest.mark.parametrize("candidate", (False, True), ids=("release", "candidate"))
+def test_density_changes_spacing_within_an_original_step(candidate, boot_unit,
+                                                        release_image, response_image,
+                                                        pcm_emulator, split_tone_card, tmp_path):
+    image = response_image if candidate else release_image
+    dump = tmp_path / "density-engine.bin"
+    with boot_unit(lambda _: None, image=image, media=split_tone_card,
+                   emulator_type=pcm_emulator) as unit:
+        state = open_grains(unit)
+        select_long_size(unit)
+        observations = []
+        previous = 0
+        for target in (1780, 1960, 2160):
+            sweep(unit, "CTRL2", previous, target)
+            wait_audio(unit, 0.28)
+            density = cloud_settings(unit, state)[1]
+            display = pixels(unit.frame, (46, 0, 83, 7))
+            countdown, voices = engine_snapshot(unit, state, dump)
+            youngest = min(voices.values(), key=lambda grain: grain.age)
+            interval = countdown + youngest.age
+            assert youngest.duration == 30720
+            assert 2 + (7 * density >> 7) == 5, f"Expected the same old density step, got {density}"
+            expected = 30720 * 127 // (2 * 127 + 6 * density) if candidate else 30720 // 5
+            assert abs(interval - expected) <= 1, (density, interval, expected)
+            observations.append((density, interval, display))
+            previous = target
+        assert len({density for density, _, _ in observations}) == 3
+        if candidate:
+            assert len({interval for _, interval, _ in observations}) == 3
+        assert len({display for _, _, display in observations}) == (3 if candidate else 1)
+        print("Density value and interval in samples:", [(value, interval) for value, interval, _ in observations])
+        unit.release("PAD3")
+
+
+def test_shape_page_edits_reach_playing_grains(boot_unit, response_image, pcm_emulator,
+                                              split_tone_card, tmp_path):
+    dump = tmp_path / "shape-engine.bin"
+    with boot_unit(lambda _: None, image=response_image, media=split_tone_card,
+                   emulator_type=pcm_emulator) as unit:
+        state = open_grains(unit)
+        select_long_size(unit)
+        unit.turn(1)
+
+        # Set the three SHAPE-page settings to their maximum. CTRL 3 is
+        # already at its physical stop from setting SIZE on the prior page.
+        for knob in CLOUD_CONTROLS[:2]:
+            sweep(unit, knob, 0, 4095)
+            unit.wait(0.24)
+        wait_audio(unit, 0.8)
+        assert shape_settings(unit, state) == (127, 127, 127)
+        _, voices = engine_snapshot(unit, state, dump)
+        old_shape = max(grain.shape for grain in voices.values())
+        assert any(abs(grain.pitch - 1) > 0.01 for grain in voices.values())
+        assert any(abs(grain.pan) > 0.05 for grain in voices.values())
+
+        unit.set_knob("CTRL1", 0)
+        wait_audio(unit, 0.175)
+        assert shape_settings(unit, state)[0] == 0
+        _, voices = engine_snapshot(unit, state, dump)
+        assert voices and all(abs(grain.shape - old_shape) > 0.1 for grain in voices.values())
+
+        unit.set_knob("CTRL2", 0)
+        wait_audio(unit, 0.175)
+        assert shape_settings(unit, state)[1] == 0
+        _, voices = engine_snapshot(unit, state, dump)
+        assert voices and all(grain.pitch == pytest.approx(1) for grain in voices.values())
+
+        unit.set_knob("CTRL3", 0)
+        wait_audio(unit, 0.175)
+        assert shape_settings(unit, state)[2] == 0
+        _, voices = engine_snapshot(unit, state, dump)
+        assert voices and all(grain.pan == pytest.approx(0) for grain in voices.values())
+        assert all(grain.duration == 30720 for grain in voices.values())
         unit.release("PAD3")

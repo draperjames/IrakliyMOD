@@ -12,6 +12,7 @@ enum {
     PAD_SLOT = 0x0c,
     PACKED_GRAINS = 0x04,
     PACKED_CLOUD = 0x2ac,
+    PACKED_SHAPE = 0x170,
     STATE_EXTENSION = 0x10,
     NOTE_SEQUENCE = 0xf54,
     POS_GLIDE_SAMPLES = 0x1044,
@@ -23,7 +24,7 @@ enum {
     FADE_SAMPLES = 768, // 16 ms at 48 kHz, in whole 64-sample render blocks.
 };
 
-typedef enum { POSITION, SPREAD, DENSITY, SIZE, CONTROL_COUNT } Control;
+typedef enum { POSITION, SPREAD, DENSITY, SIZE, SHAPE, PITCH_RANDOM, STEREO, CONTROL_COUNT } Control;
 
 // 2.59 resolves these parameter numbers to the same packed fields in its UI.
 static const struct {
@@ -34,7 +35,12 @@ static const struct {
     [SPREAD] = {PACKED_CLOUD, 0, 0},
     [DENSITY] = {PACKED_GRAINS, 14, 1},
     [SIZE] = {PACKED_GRAINS, 7, 2},
+    [SHAPE] = {PACKED_SHAPE, 0, 0},
+    [PITCH_RANDOM] = {PACKED_SHAPE, 7, 1},
+    [STEREO] = {PACKED_SHAPE, 14, 2},
 };
+
+static const Control page_controls[] = {POSITION, SPREAD, SHAPE, CONTROL_COUNT};
 
 typedef struct {
     uint32_t source_start, age, duration, active;
@@ -59,7 +65,8 @@ _Static_assert(sizeof(Voice) == 0x20 && offsetof(Engine, voice) == 0x10,
 _Static_assert(offsetof(AudioState, fast_voices) == 0 &&
                offsetof(AudioState, fading_voices) == 4 &&
                offsetof(AudioState, fade_left) == 8 &&
-               offsetof(AudioState, fast_next) == 12,
+               offsetof(AudioState, fast_next) == 12 &&
+               offsetof(AudioState, engine) == 16,
                "audio overlay layout must match hooks.S");
 
 typedef struct {
@@ -133,13 +140,11 @@ void track_grains_page(const uint32_t *state)
             anchors[i].state = 0;
         }
     }
-    if (page > 1) {
+    if (page >= sizeof(page_controls) / sizeof(*page_controls) - 1) {
         return;
     }
-    Control first = page ? SPREAD : POSITION;
-    Control end = page ? CONTROL_COUNT : SPREAD;
     uint32_t note = page ? 0 : note_sequence(state);
-    for (Control control = first; control < end; ++control) {
+    for (Control control = page_controls[page]; control < page_controls[page + 1]; ++control) {
         KnobAnchor *anchor = &anchors[control];
         uint32_t value = stored_value(state, control);
         if (!anchor_matches(anchor, state, note, value)) {
@@ -271,10 +276,17 @@ static bool start_transition(Engine *engine)
     return true;
 }
 
-void track_grain_interval(Engine *engine, uint32_t interval)
+uint32_t grain_interval(Engine *engine, uint32_t stock_interval, uint32_t duration, uint32_t density)
 {
     if (audio.engine != engine) {
-        return;
+        return stock_interval;
+    }
+    // Interpolate the grain rate with the firmware's full 7-bit value.
+    // Keep the original range of two to eight starts per grain duration.
+    uint32_t rate = 2 * KNOB_MAX + 6 * density;
+    uint32_t interval = duration * KNOB_MAX / rate;
+    if (!interval) {
+        interval = 1;
     }
     if (audio.retime_density && audio.interval) {
         // Keep the same fraction of the wait, using the actual old and new
@@ -283,6 +295,16 @@ void track_grain_interval(Engine *engine, uint32_t interval)
     }
     audio.interval = interval;
     audio.retime_density = false;
+    return interval;
+}
+
+void format_density(char *text, uint32_t density)
+{
+    uint32_t tenths = 20 + (60 * density + KNOB_MAX / 2) / KNOB_MAX;
+    text[0] = '0' + tenths / 10;
+    text[1] = '.';
+    text[2] = '0' + tenths % 10;
+    text[3] = '\0';
 }
 
 typedef void (*Render)(Engine *, void *, uint32_t, uint32_t *);
