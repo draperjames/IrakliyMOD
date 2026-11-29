@@ -65,7 +65,7 @@ The builder checks the input and output hashes. The two-image test places CTRL 1
 
 ## Grains control and audio response candidate
 
-The [response builder](../tools/make_grains_response.py) starts from the exact 2.59 beta APP1. It checks the original instructions at each hook and adds a payload outside the release's startup copy and zero ranges. It writes a separate emulator image.
+The [response builder](../tools/make_grains_response.py) starts from the exact 2.59 beta APP1. It checks the original instructions at each hook and adds a payload outside the release's startup copy and zero ranges. It writes a separate APP1 image.
 
 ```sh
 python3 tools/make_grains_response.py downloads/IrakliyMOD_2_59_beta.zip /tmp/IrakliyMOD-2.59-Grains-Response.bin
@@ -83,3 +83,15 @@ DENSITY interpolates the grain rate across the full 7-bit range, from 2 to 8 sta
 The tests drive the panel contacts, read the live settings and scheduler, and capture 48 kHz PCM. A sample with 375 Hz in its first half and 1,500 Hz in its second half makes it possible to measure note onset and count how long the old sound persists after a POS move. The GRAIN and SHAPE page tests check first-turn response, spacing within an old density step, and which settings active grains use while a pad is held. Physical latency and processor headroom remain unmeasured.
 
 While MARK is held in Grains, the firmware uses the looper's existing replay marker to keep recorded pad hits on the note path. A live MARK + PAD still selects a source. The loop A/B test records hits for a loaded pad and an empty pad, verifies continued replay during the hold, and checks that replay continues on the newly chosen source.
+
+### Local SD-card build
+
+Build the update file under `downloads/` with the name the SD-card updater expects. See the [project install instructions](../README.md#install) for the 5.52 base requirement and rollback.
+
+```sh
+mkdir -p downloads/IrakliyMOD_2_59_Grains_Update_Candidate
+python3 tools/make_grains_response.py downloads/IrakliyMOD_2_59_beta.zip \
+  downloads/IrakliyMOD_2_59_Grains_Update_Candidate/SP404MKII_APP1.bin
+```
+
+The update package built from firmware commit `323bf9e` matched the DM-404-tested image. The owner installed that build on an SP-404MKII and reported that it was working well.
