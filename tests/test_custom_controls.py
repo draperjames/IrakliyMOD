@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from math import sqrt
 from struct import iter_unpack
 from threading import Lock
-from time import sleep
+from time import monotonic, sleep
 
 import pytest
 
@@ -32,6 +32,9 @@ KNOB_TRAVEL = (0, 2048, 4095, 2048, 0)
 PICKUP_TRAVEL = (0, 1024, 2048, 3072, 4095, 3072, 2048, 1024, 0)
 # OLED glyphs for "3/3" in the top-right corner of the firmware's MFX picker.
 MFX_PAGE_3 = bytes.fromhex("0000c2602290442024902890c860")
+# Seven rows of the title in the top-left four OLED bytes.
+KEYS_SOUND_TITLE = bytes.fromhex("399297004252d4803252b4800a5294800a529480718c970000000000")
+KEYS_SCALES_TITLE = bytes.fromhex("39cc879c42128420321e87180a1284040a12840471d2f7b800000000")
 
 
 def pixels(frame, bounds):
@@ -118,6 +121,34 @@ def select_mfx(unit, pad):
     unit.wait(0.35)
 
 
+def wait_for_keys_title(unit, title):
+    deadline = monotonic() + 2
+    while monotonic() < deadline:
+        frame = unit.frame
+        if b"".join(frame[row * 16:row * 16 + 4] for row in range(7)) == title:
+            return True
+        unit.wait(0.025)
+    return False
+
+
+def open_keys(unit, tools):
+    for attempt in range(2):
+        unit.press_with_shift("PAD4")
+        if wait_for_keys_title(unit, KEYS_SOUND_TITLE):
+            if not tools:
+                return
+            unit.press("VALUE")
+            if wait_for_keys_title(unit, KEYS_SCALES_TITLE):
+                return
+
+        if attempt == 0:
+            # Re-enter from Main if a key event led to the sample editor.
+            unit.press("EXIT", settle=0.2)
+            assert unit.wait_for_main(timeout=6, quiet=0.35), "KEYS entry did not return to Main"
+            unit.press("PAD1", settle=0.24)
+    pytest.fail(f"Could not open {'KEYS SCALES' if tools else 'KEYS SOUND'}")
+
+
 def open_group(unit, group):
     if group in {"grains", "wander", "keys", "keys-tools", "midi-capture"}:
         import_samples(unit)
@@ -126,7 +157,7 @@ def open_group(unit, group):
         if group == "wander":
             unit.press_with_shift("MARK")
     elif group in {"keys", "keys-tools"}:
-        unit.press_with_shift("PAD4")
+        open_keys(unit, tools=group == "keys-tools")
     elif group in {"analog", "analog-tools", "fm6", "fm6-tools", "drums", "drum-pattern"}:
         count = 3 if group in {"drums", "drum-pattern"} else 2 if group.startswith("fm6") else 1
         for _ in range(count):
@@ -146,7 +177,7 @@ def open_group(unit, group):
         unit.press("PAD2", settle=0.1)
         unit.press("PAD1", settle=0.1)
         chord(unit, "RECORD SETTING", "MARK")
-    if group.endswith("-tools"):
+    if group.endswith("-tools") and group != "keys-tools":
         unit.press("VALUE")
 
 
