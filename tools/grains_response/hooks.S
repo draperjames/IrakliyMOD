@@ -1,0 +1,143 @@
+.syntax unified
+.thumb
+.fpu fpv5-d16
+
+.equ AUDIO_FAST_VOICES, 0
+.equ AUDIO_FADING_VOICES, 4
+.equ AUDIO_FADE_LEFT, 8
+.equ AUDIO_FAST_NEXT, 12
+
+.global pos_input, pos_page, pos_glide, voice_spawn, voice_phase, voice_gain
+.thumb_func
+pos_input:
+    movw r2, #0x1a6c
+    orrs r3, r6, r9        @ UI mode and parameter index must both be zero.
+    bne 1f
+    ldr r3, [sp]           @ POS occupies the low seven bits of its word.
+    cbnz r3, 1f
+    ldr r3, [sl, r2]       @ Original system settings object null check.
+    cbz r3, 2f
+    push.w {r0-r3, ip, lr}
+    ldr r2, [r0]
+    and r2, r2, #127
+    mov r0, r4
+    bl relative_pos
+    str r0, [sp, #4]       @ Replace the original input value in saved r1.
+    ldr r2, [sp]
+    ldr r2, [r2]
+    and r2, r2, #127
+    cmp r0, r2
+    pop.w {r0-r3, ip, lr}
+    beq 2f
+    b.w pos_apply          @ Use the original packed store, redraw and recorder path.
+1:  b.w pos_original
+2:  b.w pos_ignore
+
+.thumb_func
+pos_page:
+    push.w {r0-r3, ip, lr}
+    mov r0, r2
+    bl track_pos_page
+    pop.w {r0-r3, ip, lr}
+    ldr.w r0, [r2, #0x270]
+    b.w pos_page_resume
+
+.thumb_func
+pos_glide:
+    push.w {r0-r3, ip, lr}
+    mov r0, fp
+    mov r1, ip
+    bl end_glide_on_manual_pos
+    pop.w {r0-r3, ip, lr}
+    and r6, r1, #127
+    b.w pos_glide_resume
+
+.thumb_func
+voice_spawn:
+    vdiv.f32 s0, s4, s12
+    ldr r0, =audio
+    ldr r3, [r0, #AUDIO_FAST_NEXT]
+    ldr r2, [r0, #AUDIO_FADING_VOICES]
+    ldr r1, [r0, #AUDIO_FAST_VOICES]
+    orrs r3, r3, r2
+    orrs r3, r3, r1
+    beq 2f
+    sub.w r3, sb, r6
+    subs r3, #16
+    lsrs r3, r3, #5        @ sb points to the just-initialized 32-byte voice.
+    movs r2, #1
+    lsls r2, r2, r3
+    ldr r3, [r0, #AUDIO_FADING_VOICES]
+    bics r3, r2           @ A reused voice never inherits its old fade.
+    str r3, [r0, #AUDIO_FADING_VOICES]
+    bics r1, r2
+    ldr r3, [r0, #AUDIO_FAST_NEXT]
+    cbz r3, 1f
+    orrs r1, r2
+    movs r3, #0
+    str r3, [r0, #AUDIO_FAST_NEXT]
+1:  str r1, [r0, #AUDIO_FAST_VOICES]
+2:  b.w voice_spawn_resume
+
+.thumb_func
+voice_phase:
+    vdiv.f32 s0, s0, s2    @ Original normalized grain age.
+    ldr r1, =audio
+    ldr r1, [r1, #AUDIO_FAST_VOICES]
+    lsr.w r2, sb, #5
+    lsrs r1, r1, r2
+    lsls r1, r1, #31
+    beq 1f
+    vcmp.f32 s17, #0
+    vmrs APSR_nzcv, FPSCR
+    vmov.f32 s4, s20
+    it gt
+    vmulgt.f32 s4, s27, s20   @ End of the original attack, including FLAT.
+    vcmp.f32 s0, s4
+    vmrs APSR_nzcv, FPSCR
+    bge 1f
+    sub.w r1, r8, #1
+    vmov s6, r1
+    vcvt.f32.u32 s6, s6
+    vldr s2, inverse_fade_samples
+    vmul.f32 s6, s6, s2
+    vcmp.f32 s6, s18
+    vmrs APSR_nzcv, FPSCR
+    it gt
+    vmovgt.f32 s6, s18
+    vmul.f32 s6, s6, s4
+    vcmp.f32 s6, s0
+    vmrs APSR_nzcv, FPSCR
+    it gt
+    vmovgt.f32 s0, s6          @ Preserve attacks already faster than our ramp.
+1:  vcmp.f32 s17, #0        @ Restore the original renderer's pending branch flags.
+    vmrs APSR_nzcv, FPSCR
+    b.w voice_phase_resume
+
+.thumb_func
+voice_gain:
+    ldr r1, =audio
+    ldr r2, [r1, #AUDIO_FADING_VOICES]
+    lsr.w r3, sb, #5
+    lsrs r2, r2, r3
+    lsls r2, r2, #31
+    beq 1f
+    ldr r2, [r1, #AUDIO_FADE_LEFT]
+    ldr r3, [sp, #0x54]   @ Sample index in the original 64-frame block.
+    subs r2, r2, r3
+    it lo
+    movlo r2, #0
+    vmov s2, r2
+    vcvt.f32.u32 s2, s2
+    vldr s0, inverse_fade_samples
+    vmul.f32 s2, s2, s0
+    vmul.f32 s16, s16, s2
+1:  vldr s0, [fp, #0x10]
+    b.w voice_gain_resume
+
+.align 2
+inverse_fade_samples:
+    .float 0.0013020833333333333  @ 1/768
+.ltorg
+
+.section .note.GNU-stack,"",%progbits
