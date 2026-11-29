@@ -22,3 +22,7 @@ Unofficial firmware for the Roland SP-404MKII: a sampler with its instruments al
 Experimental firmware made by one person. It is not a Roland product and Roland does not support it. Install it at your own risk, and back up your projects first.
 
 Built on DOOM OS 0.6.1 (MIT), Tracelistener SG / Kits (MIT) and msfa (Apache 2.0). Roland and SP-404 are trademarks of Roland Corporation; Yamaha and DX7 are trademarks of Yamaha Corporation. This project is not affiliated with either.
+
+## Firmware testing
+
+See [tests/README.md](tests/README.md) for the DM-404 setup and pytest suite.
