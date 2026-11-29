@@ -90,18 +90,19 @@ def chord(unit, button, key):
     unit.wait(0.24)
 
 
-def import_samples(unit):
-    """Import the synthetic SD samples through the firmware's stock UI."""
+def import_samples(unit, *, file_number=1, pad="PAD1"):
+    """Import a synthetic SD sample into a pad through the stock UI."""
     unit.press_with_shift("PAD14")
     unit.press("VALUE")
     unit.press("VALUE")
-    unit.turn(1)  # Move from the parent folder to TONE01.WAV.
-    unit.press("PAD1")
+    for _ in range(file_number):  # The list starts on the parent folder.
+        unit.turn(1)
+    unit.press(pad)
     unit.press("VALUE", settle=4.0)
     for _ in range(3):
         unit.press("EXIT", settle=0.2)
     assert unit.wait_for_main(timeout=6, quiet=0.35), "Sample import did not return to the main screen"
-    unit.press("PAD1", settle=0.12)
+    unit.press(pad, settle=0.12)
 
 
 def select_mfx(unit, pad):

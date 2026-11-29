@@ -6,8 +6,24 @@
 .equ AUDIO_FADING_VOICES, 4
 .equ AUDIO_FADE_LEFT, 8
 .equ AUDIO_FAST_NEXT, 12
+.equ PANEL_EVENT_IS_REPLAY, 0x837e98a0
 
 .global grains_input, grains_page, pos_glide, voice_interval, voice_spawn, voice_phase, voice_gain
+.global grains_pad_route
+.thumb_func
+grains_pad_route:
+    @ The looper sets this byte only around its synthetic panel dispatch.
+    ldr r1, =PANEL_EVENT_IS_REPLAY
+    ldrb r1, [r1]
+    cbz r1, 1f
+    ldr r1, [sp, #0x14]    @ Engine state saved by the panel event handler.
+    cbz r1, 1f
+    ldr.w r1, [r1, #0x270]
+    cbz r1, 2f             @ Grains replay uses the regular note path.
+1:  ldr.w r1, [r8]
+    b.w grains_pad_mark_gate
+2:  b.w grains_pad_note
+
 .thumb_func
 grains_input:
     movw r2, #0x1a6c

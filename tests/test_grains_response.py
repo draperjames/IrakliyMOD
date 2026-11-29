@@ -276,8 +276,12 @@ def test_long_grain_audio_response(candidate, boot_unit, release_image, response
         print(f"Long-grain note-on (ms): {latencies}")
 
         unit.hold("PAD3")
-        sweep(unit, "CTRL1", 2048, 0)  # SPREAD at minimum for the split-tone measurement.
+        # Traverse both stops so relative takeover reaches actual zero spread.
+        sweep(unit, "CTRL1", 0, 4095)
         unit.wait(0.25)
+        sweep(unit, "CTRL1", 4095, 0)
+        unit.wait(0.25)
+        assert cloud_settings(unit, state)[0] == 0
         unit.turn(-1)
         sweep(unit, "CTRL1", 0, 4095)
         unit.wait(0.24)

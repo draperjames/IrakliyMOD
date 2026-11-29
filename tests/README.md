@@ -69,7 +69,7 @@ The [response builder](../tools/make_grains_response.py) starts from the exact 2
 
 ```sh
 python3 tools/make_grains_response.py downloads/IrakliyMOD_2_59_beta.zip /tmp/IrakliyMOD-2.59-Grains-Response.bin
-python3 -m pytest tests/test_grains_response.py -vs
+python3 -m pytest tests/test_grains_response.py tests/test_grains_loop.py -vs
 python3 -m pytest tests/test_custom_controls.py -v \
   --app1 /tmp/IrakliyMOD-2.59-Grains-Response.bin -k 'grains or wander or keys'
 ```
@@ -79,3 +79,5 @@ POS anchors to the current value when the position page or selected note changes
 A new note advances the first grain's attack to a 16 ms ramp when its original attack is longer. A move of three steps on POS, SPREAD or SIZE, a move to an endpoint, or a manual POS edit during note glide schedules a fresh grain and fades the previous voices over 16 ms. The scheduler coalesces edits during that fade. When all eight slots are occupied, it first fades one slot to make room. Subsequent grains follow SIZE and SHAPE. DENSITY immediately rescales the pending wait to its new interval and lets sounding grains finish.
 
 The tests drive the panel contacts, read the live settings and scheduler, and capture 48 kHz PCM. A sample with 375 Hz in its first half and 1,500 Hz in its second half makes it possible to measure note onset and count how long the old sound persists after a POS move. The GRAIN page cases check first-turn response, countdown changes and live grain positions and lengths while a pad is held. Physical latency and processor headroom remain unmeasured.
+
+While MARK is held in Grains, the firmware uses the looper's existing replay marker to keep recorded pad hits on the note path. A live MARK + PAD still selects a source. The loop A/B test records hits for a loaded pad and an empty pad, verifies continued replay during the hold, and checks that replay continues on the newly chosen source.
