@@ -13,6 +13,14 @@ Unofficial firmware for the Roland SP-404MKII: a sampler with its instruments al
 
 **Builds:** 2.65 beta and 2.66 beta (emulation only). The repository does not carry Roland’s firmware: on the [site](https://imd1982-hub.github.io/IrakliyMOD/#install) you choose your own `SP404MKII_APP1.bin` from the official Roland 5.52 update and the page adds IrakliyMOD to it in your browser (patches: [patches/](patches/)). Manual: [IrakliyMOD_manual.pdf](IrakliyMOD_manual.pdf).
 
+## Grains response candidate
+
+Choose **2.66 beta + Grains response candidate** in the browser builder. Grains
+knobs take effect relative to the current value, new grains start sooner and
+crossfade edited settings, DENSITY sweeps continuously from 2.0 to 8.0, and loop
+replay keeps playing while MARK is held. See [the test and rebuild
+instructions](tests/README.md). This candidate has been exercised in DM-404.
+
 ## Install
 
 1. The device must run the official Roland firmware **5.52**.
