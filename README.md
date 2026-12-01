@@ -11,7 +11,7 @@ Unofficial firmware for the Roland SP-404MKII: a sampler with its instruments al
 
 **Manual and download:** https://imd1982-hub.github.io/IrakliyMOD/
 
-**Latest build:** 2.65 beta — [downloads/IrakliyMOD_2_65_beta.zip](downloads/IrakliyMOD_2_65_beta.zip) · all builds: [downloads/](downloads/)
+**Builds:** 2.65 beta and 2.66 beta (emulation only). The repository does not carry Roland’s firmware: on the [site](https://imd1982-hub.github.io/IrakliyMOD/#install) you choose your own `SP404MKII_APP1.bin` from the official Roland 5.52 update and the page adds IrakliyMOD to it in your browser (patches: [patches/](patches/)). Manual: [IrakliyMOD_manual.pdf](IrakliyMOD_manual.pdf).
 
 ## Install
 

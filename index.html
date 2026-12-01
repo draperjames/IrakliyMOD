@@ -140,6 +140,9 @@ table.pages td:first-child{font:700 13px var(--f-mono);white-space:nowrap}
 button.btn{cursor:pointer}
 button.btn:disabled{opacity:.6;cursor:progress}
 .dlalt{font-size:13px}
+.patchrow{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:14px 0 10px}
+.patchrow select,.patchrow input{font:inherit;max-width:100%;min-width:0}
+.btn[disabled]{opacity:.45;cursor:default}
 .dlstatus{font-size:13px;color:var(--muted);min-height:1.2em;max-width:34ch}
 .warn{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:12px 16px;max-width:72ch}
 footer{padding-block:36px 48px;border-top:1px solid var(--line);color:var(--muted);font-size:14px}
@@ -675,24 +678,29 @@ ul.pts{margin:0 0 14px;padding-left:18px}ul.pts li{margin:4px 0}
 <!-- ============ INSTALL ============ -->
 <div class="view" id="install"><section><div class="wrap">
   <h2>Install and roll back</h2>
-  <div class="dlbox" id="download">
-    <div class="dlinfo">
-      <div class="dlname">IrakliyMOD_2_65_beta.zip</div>
-      <div class="dlmeta">2.0 MB · SP404MKII_APP1.bin + README (Russian) + checksums + FM6 folder with three example DX7 banks · for firmware 5.52 · <b>beta, tested in emulation</b></div>
-      <div class="dlmeta">SHA-256 of the .bin: <span class="hash">7b2daa891e20eac60ae65eb326f856b40159b96b169854c3a38b61beb31b464e</span></div>
+  <div class="dlbox" id="download" style="display:block">
+    <div class="dlname">Make your IrakliyMOD file</div>
+    <div class="dlmeta">The site does not carry Roland’s firmware. Choose your own <span class="mono">SP404MKII_APP1.bin</span> from the official Roland 5.52 update: the page checks it, adds IrakliyMOD to it here in your browser and gives the result back. Nothing is uploaded anywhere.</div>
+    <div class="patchrow">
+      <label class="dlmeta" for="pver">Build</label>
+      <select id="pver">
+        <option value="2_65" data-sha="7b2daa891e20eac60ae65eb326f856b40159b96b169854c3a38b61beb31b464e">2.65 beta</option>
+        <option value="2_66" data-sha="9ed06aad214b71c1707f9528d10046a64ec946f0324499322b029c6419daecc8">2.66 beta — newest, emulation only</option>
+      </select>
+      <input type="file" id="pfile" accept=".bin">
+      <button class="btn primary" id="pgo" type="button" disabled>Make the file</button>
     </div>
-    <div class="dlact">
-      <a class="btn primary" id="dlbtn" href="downloads/IrakliyMOD_2_65_beta.zip" download="IrakliyMOD_2_65_beta.zip">Download 2.65 beta</a>
-      <a class="dlalt" href="https://github.com/imd1982-hub/IrakliyMOD/tree/main/downloads">All builds on GitHub</a>
-    </div>
+    <div class="dlmeta" id="pmsg" role="status">Waiting for the Roland 5.52 file.</div>
+    <div class="dlmeta" id="psave" hidden><a class="btn primary" id="plink">Save SP404MKII_APP1.bin</a> <span id="phash" class="hash"></span></div>
+    <div class="dlmeta">Also: <a href="extras/IrakliyMOD_2_65_extras.zip" id="pextra">README (Russian) + FM6 example banks</a> · <a href="IrakliyMOD_manual.pdf">Manual (PDF)</a></div>
   </div>
   <div class="two">
     <div>
       <ol class="plain">
-        <li>The device must run the official Roland firmware <b>5.52</b>. The mod replaces only <span class="mono">SP404MKII_APP1.bin</span>.</li>
+        <li>The device must run the official Roland firmware <b>5.52</b>. The mod replaces only <span class="mono">SP404MKII_APP1.bin</span>. Take that file from Roland’s 5.52 update and make your IrakliyMOD file with it above; keep the original for going back.</li>
         <li>Copy <span class="mono">SP404MKII_APP1.bin</span> to the root of the SD card and update the same way as an official release: <kbd>SHIFT</kbd><span class="plus">+</span><kbd>UTILITY</kbd> → SETTINGS → VERSION → UPDATE.</li>
         <li>Check the version: SETTINGS → VERSION shows <span class="mono">IrakliyMOD 2.65</span>.</li>
-        <li>For FM6 banks, copy the <span class="mono">FM6</span> folder from the zip (or your own .SYX banks in a folder of that name) to the root of the card.</li>
+        <li>For FM6 banks, copy the <span class="mono">FM6</span> folder from the extras zip (or your own .SYX banks in a folder of that name) to the root of the card.</li>
         <li>To go back, install the official 5.52 from Roland the same way. Keep a copy of the synth preset file if you go back to a version before 2.63 (or before 2.65 if an LFO is set to UNI).</li>
       </ol>
     </div>
@@ -704,7 +712,7 @@ ul.pts{margin:0 0 14px;padding-left:18px}ul.pts li{margin:4px 0}
 </main>
 <footer><div class="wrap">
   <p><b>Author:</b> Irakliy. Built on the official Roland SP-404MKII firmware 5.52 (required on the device), DOOM OS 0.6.1 (MIT) and Tracelistener SG / Kits (MIT), which provide among other things the FM kits, the scales and arpeggiator engine, and the hidden effect parameters. FM6 runs on msfa (Apache 2.0), the FM engine also used by Dexed; the example banks are CC0. Roland and SP-404 are trademarks of Roland Corporation, Yamaha and DX7 of Yamaha Corporation; Lyra-8 is a product of SOMA Laboratory, which inspired the SOMA delay. This project is not affiliated with any of them.</p>
-  <p><a href="https://github.com/imd1982-hub/IrakliyMOD">IrakliyMOD on GitHub</a> · <a href="https://github.com/imd1982-hub/IrakliyMOD/tree/main/downloads">builds</a> · <a href="https://github.com/imd1982-hub/IrakliyMOD/issues">report a bug</a></p>
+  <p><a href="https://github.com/imd1982-hub/IrakliyMOD">IrakliyMOD on GitHub</a> · <a href="https://github.com/imd1982-hub/IrakliyMOD/issues">report a bug</a></p>
 </div></footer>
 
 <script src="frames.js"></script>
@@ -772,6 +780,42 @@ function restart(){ if (timer) clearInterval(timer); if (!matchMedia('(prefers-r
 show(0); restart();
 
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { document.querySelectorAll('canvas[data-frame]').forEach(c => draw(c, c.dataset.frame)); show(hi); });
+
+// ---- the patcher: Roland's own 5.52 file + our patch = the IrakliyMOD file, all in the browser
+(function(){
+  const BASE_SHA='4a3d67711e14dcc97d50249a4eee7dd6df0251a2f37757cbbe2556c233730d80', BASE_LEN=2652672;
+  const $=id=>document.getElementById(id), ver=$('pver'), file=$('pfile'), go=$('pgo'), msg=$('pmsg'), save=$('psave'), link=$('plink'), ph=$('phash'), extra=$('pextra');
+  if(!ver) return;
+  let url=null;
+  const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const say=(t,bad)=>{ msg.textContent=t; msg.style.color=bad?'var(--bad,#c0392b)':''; };
+  function reset(){ save.hidden=true; if(url){URL.revokeObjectURL(url);url=null;} extra.href='extras/IrakliyMOD_'+ver.value+'_extras.zip'; go.disabled=!file.files.length; }
+  ver.addEventListener('change',reset); file.addEventListener('change',()=>{ reset(); say(file.files.length?'Ready.':'Waiting for the Roland 5.52 file.'); });
+  go.addEventListener('click',async()=>{
+    try{
+      go.disabled=true; say('Checking your file…');
+      const base=new Uint8Array(await file.files[0].arrayBuffer());
+      if(!(window.crypto&&crypto.subtle)) throw new Error('This browser cannot check files (open the page over https in a current browser).');
+      const sha=hex(await crypto.subtle.digest('SHA-256',base));
+      const want=ver.selectedOptions[0].dataset.sha;
+      if(sha===want){ say('This file is already IrakliyMOD '+ver.selectedOptions[0].textContent+'. Choose the original Roland 5.52 file.',true); return; }
+      if(base.length!==BASE_LEN||sha!==BASE_SHA) throw new Error('This is not SP404MKII_APP1.bin from the official Roland 5.52 update (its checksum differs). Download version 5.52 from Roland and choose the file from it.');
+      say('Getting the patch…');
+      const r=await fetch('patches/IrakliyMOD_'+ver.value+'.imodpatch'); if(!r.ok) throw new Error('The patch could not be loaded ('+r.status+').');
+      const p=new Uint8Array(await r.arrayBuffer()), dv=new DataView(p.buffer);
+      if(new TextDecoder().decode(p.subarray(0,8))!=='IMODPAT1'||dv.getUint32(8,true)!==BASE_LEN) throw new Error('The patch file is damaged.');
+      const outLen=dv.getUint32(12,true), n=dv.getUint32(16,true), out=new Uint8Array(outLen); out.set(base);
+      let o=20; for(let i=0;i<n;i++){ const at=dv.getUint32(o,true), len=dv.getUint32(o+4,true); o+=8; if(at+len>outLen||o+len>p.length) throw new Error('The patch file is damaged.'); out.set(p.subarray(o,o+len),at); o+=len; }
+      const got=hex(await crypto.subtle.digest('SHA-256',out));
+      if(got!==want) throw new Error('The result did not pass its check. Nothing was made; please report this.');
+      url=URL.createObjectURL(new Blob([out],{type:'application/octet-stream'}));
+      link.href=url; link.download='SP404MKII_APP1.bin'; ph.textContent='SHA-256 '+got; save.hidden=false;
+      say('Done: IrakliyMOD '+ver.selectedOptions[0].textContent.split(' ')[0]+', checked. Save it and copy it to the root of the SD card. Keep Roland’s original for going back.');
+    }catch(e){ say(e.message||String(e),true); }
+    finally{ go.disabled=!file.files.length; }
+  });
+  reset();
+})();
 </script>
 </body>
 </html>
